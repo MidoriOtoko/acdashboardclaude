@@ -6,7 +6,7 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.exp
 
 class AciClient(private val store: SecureStore) {
-    private val schedules = ConcurrentHashMap<String, Pair<Long, Pair<Int, Int>>>()
+    private val cache = ConcurrentHashMap<String, Pair<Long, JSONObject>>()
 
     // HTTPS has not worked with this server, so traffic is unencrypted.
     private fun post(path: String, form: Map<String, String>, token: String? = null): JSONObject {
@@ -61,7 +61,19 @@ class AciClient(private val store: SecureStore) {
     private fun JSONObject.hundredths(k: String): Double? =
         if (has(k) && !isNull(k)) optDouble(k).takeUnless { it.isNaN() }?.div(100) else null
 
+    private fun JSONObject.firstVal(vararg keys: String): Double? {
+        for (k in keys) {
+            val v = hundredths(k)
+            if (v != null && v > 0.0) return v
+        }
+        return null
+    }
+
+    private fun pair(lo: Double?, hi: Double?): JSONArray? =
+        if (lo != null && hi != null && hi > lo) JSONArray().put(lo).put(hi) else null
+
     private fun parse(d: JSONObject, token: String): JSONObject {
+        val devId = d.optString("devId")
         val info = d.optJSONObject("deviceInfo") ?: d
         var t = info.hundredths("temperature")
         var h = info.hundredths("humidity")
@@ -91,6 +103,13 @@ class AciClient(private val store: SecureStore) {
             v = 0.61078 * exp(17.27 * tt / (tt + 237.3)) * (1 - hh / 100)
         }
 
+        var tLo = info.firstVal("devLt", "targetTempLow", "tempLow")
+        var tHi = info.firstVal("devHt", "targetTempHigh", "tempHigh")
+        var hLo = info.firstVal("devLh", "targetHumiLow", "humiLow")
+        var hHi = info.firstVal("devHh", "targetHumiHigh", "humiHigh")
+        var vLo = info.firstVal("vpdLow", "targetVpdLow", "devLv")
+        var vHi = info.firstVal("vpdHigh", "targetVpdHigh", "devHv")
+
         var light: Pair<Int, Int>? = null
         val ports = JSONArray()
         val list = info.optJSONArray("ports") ?: JSONArray()
@@ -100,9 +119,23 @@ class AciClient(private val store: SecureStore) {
             val number = p.optInt("port", i + 1)
             val name = p.optString("portName")
             val speed = p.optInt("speak")
-            if (light == null && p.optInt("curMode") == 7) {
-                light = schedule(d.optString("devId"), number, token)
+            val mode = p.optInt("curMode")
+
+            val cfg = if (mode in listOf(3, 5, 7)) portSettings(devId, number, token) else null
+            if (light == null && mode == 7 && cfg != null) {
+                val on = cfg.optInt("schedStartTime", cfg.optInt("onTime", -1))
+                val off = cfg.optInt("schedEndtTime", cfg.optInt("schedEndTime", cfg.optInt("offTime", -1)))
+                if (on in 0..1439 && off in 0..1439 && on != off) light = on to off
             }
+            if (cfg != null) {
+                if (tLo == null) tLo = cfg.firstVal("devLt", "targetTempLow", "tempLow")
+                if (tHi == null) tHi = cfg.firstVal("devHt", "targetTempHigh", "tempHigh")
+                if (hLo == null) hLo = cfg.firstVal("devLh", "targetHumiLow", "humiLow")
+                if (hHi == null) hHi = cfg.firstVal("devHh", "targetHumiHigh", "humiHigh")
+                if (vLo == null) vLo = cfg.firstVal("vpdLow", "targetVpdLow", "devLv")
+                if (vHi == null) vHi = cfg.firstVal("vpdHigh", "targetVpdHigh", "devHv")
+            }
+
             val onOff = p.optInt("loadType", 1) in 4..6 || name.lowercase().let { "dehum" in it || "on/off" in it }
             ports.put(
                 JSONObject()
@@ -111,25 +144,30 @@ class AciClient(private val store: SecureStore) {
                     .put("value", if (onOff) (if (speed > 0) "ON" else "OFF") else speed.toString())
             )
         }
+
+        val autoTargets = JSONObject()
+        pair(tLo, tHi)?.let { autoTargets.put("t", it) }
+        pair(hLo, hHi)?.let { autoTargets.put("h", it) }
+        pair(vLo, vHi)?.let { autoTargets.put("v", it) }
+
         return JSONObject()
-            .put("id", d.optString("devId"))
+            .put("id", devId)
             .put("name", d.optString("devName", "Room"))
             .put("t", t).put("h", h).put("v", v)
             .put("ph", ph).put("ec", ec).put("wt", wt)
             .put("lightOn", light?.first ?: -1)
             .put("lightOff", light?.second ?: -1)
+            .put("autoTargets", autoTargets)
             .put("ports", ports)
     }
 
-    private fun schedule(id: String, port: Int, token: String): Pair<Int, Int>? {
+    private fun portSettings(id: String, port: Int, token: String): JSONObject? {
         val key = "$id:$port"
         val now = System.currentTimeMillis()
-        schedules[key]?.let { if (now - it.first < 900_000) return it.second }
+        cache[key]?.let { if (now - it.first < 900_000) return it.second }
         return try {
-            val d = post("/api/dev/getdevModeSettingList", mapOf("devId" to id, "port" to "$port"), token).getJSONObject("data")
-            val on = d.optInt("schedStartTime", d.optInt("onTime", -1))
-            val off = d.optInt("schedEndtTime", d.optInt("schedEndTime", d.optInt("offTime", -1)))
-            if (on in 0..1439 && off in 0..1439 && on != off) (on to off).also { schedules[key] = now to it } else null
+            val data = post("/api/dev/getdevModeSettingList", mapOf("devId" to id, "port" to "$port"), token).getJSONObject("data")
+            data.also { cache[key] = now to it }
         } catch (_: Exception) {
             null
         }
