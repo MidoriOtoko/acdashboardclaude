@@ -19,7 +19,7 @@ html,body{height:100%;overflow:hidden;background:#06010F;color:#F8FAFC;font-fami
 h1{font-size:18px;color:var(--a);text-shadow:0 0 12px var(--a)}
 small{font-size:12px;color:var(--dim)}
 .status{flex-shrink:0;border:2px solid currentColor;border-radius:10px;padding:4px 0;font-weight:800;font-size:13px;line-height:1.2;overflow:hidden;white-space:nowrap}
-.ticker{display:inline-block;padding-left:100%;animation:scroll 18s linear infinite}
+.ticker{display:inline-block;padding-left:100%;will-change:transform;animation:scroll 16s linear infinite}
 .vpd-wrap{display:flex;flex-direction:column;align-items:center;gap:2px}
 .vpd{text-align:center;font-size:clamp(38px,11vh,92px);font-weight:800;line-height:1;text-shadow:0 0 24px currentColor;animation:breathe 5s ease-in-out infinite}
 .vpd.alert{animation-duration:1.6s}
@@ -32,7 +32,7 @@ svg{display:block;width:100%;height:clamp(16px,3.5vh,38px)}
 .port.on{color:#F8FAFC;border-color:var(--a);box-shadow:0 0 8px var(--a)}
 .fan{display:inline-block;animation:spin linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}@keyframes breathe{50%{opacity:.65}}
-@keyframes scroll{0%{transform:translateX(0)}100%{transform:translateX(-100%)}}
+@keyframes scroll{0%{transform:translate3d(0,0,0)}100%{transform:translate3d(-100%,0,0)}}
 @keyframes pop{0%{transform:skewX(-12deg) scale(1)}35%{transform:skewX(-12deg) scale(1.35);box-shadow:0 0 26px var(--cyan)}100%{transform:skewX(-12deg) scale(1)}}
 @keyframes perfect{0%{transform:skewX(-12deg) scale(1)}35%{transform:skewX(-12deg) scale(1.5);box-shadow:0 0 34px #FACC15}100%{transform:skewX(-12deg) scale(1)}}
 @keyframes shake{0%,100%{transform:skewX(-12deg) translateX(0)}25%{transform:skewX(-12deg) translateX(-5px)}75%{transform:skewX(-12deg) translateX(5px)}}
@@ -56,47 +56,21 @@ button,input,select{font:inherit;color:#F8FAFC;background:#12062A;border:1px sol
 <footer><button onclick="openTargets()">Targets</button><span id="clock"></span><span id="link">Connecting…</span></footer></div>
 <div class="panel" id="login"><h1 style="--a:#E879F9">Sign in to AC Infinity</h1><p><input id="email" type="email" placeholder="Email"><input id="pass" type="password" placeholder="Password"><button onclick="signIn()">Sign in</button></p><p id="msg"></p></div>
 <div class="panel" id="targets"></div>
-<script>
-var $=function(i){return document.getElementById(i)};
-function load(k,d){try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}}
-function save(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
-function esc(s){return String(s).replace(/[&<>"]/g,function(c){return '&#'+c.charCodeAt(0)+';'})}
-var DEF={day:{t:[20,28],h:[40,65],v:[1,1.5]},night:{t:[16,22],h:[45,65],v:[.8,1.2]},water:{ph:[5.5,6.5],ec:[.8,2.4],wt:[18,24]}};
-var targets=load('targets',{}),hist=load('history',{}),combos=load('combos',{}),sweetPct=load('sweetPct',0.30),since={},last=0,err='',devices=[];
-var NAMES={t:'Temp',h:'Humidity',v:'VPD',ph:'pH',ec:'EC',wt:'Water temp'},UNIT={t:'°C',h:'%',v:' kPa',ph:'',ec:'',wt:'°C'},EDGE={t:1,h:3,v:.1,ph:.15,ec:.15,wt:1},DP={t:1,h:0,v:2,ph:1,ec:2,wt:1};
-var VEG={day:{t:[22,30],h:[55,78],v:[.8,1.2]},night:{t:[18,24],h:[55,75],v:[.6,1]},water:DEF.water};
-function cfg(id,veg){if(!targets[id])targets[id]=JSON.parse(JSON.stringify(veg?VEG:DEF));return targets[id]}
-function level(k,x,r){if(x==null)return 0;return x<r[0]||x>r[1]?2:(x<r[0]+EDGE[k]||x>r[1]-EDGE[k]?1:0)}
-function sweetBand(r){var mid=(r[0]+r[1])/2,half=(r[1]-r[0])*(sweetPct/2);return [mid-half,mid+half]}
-function isBullseye(x,r){if(x==null)return true;var b=sweetBand(r);return x>=b[0]&&x<=b[1]}
-function colour(x,l){return x==null?'var(--dim)':['var(--ok)','var(--warn)','var(--bad)'][l]}
-function fmt(k,x){return x==null?'--':x.toFixed(DP[k])+UNIT[k]}
-function record(id,k,x){var a=hist[id+k]||(hist[id+k]=[]),n=Date.now();while(a.length&&n-a[0][0]>216e5)a.shift();if(x!=null&&(!a.length||n-a[a.length-1][0]>=6e4))a.push([n,x])}
-function trendArrow(id,k,x){var a=hist[id+k]||[];if(x==null||a.length<2)return '';var cut=Date.now()-3e5,ref=a[0][1];for(var i=a.length-1;i>=0;i--){if(a[i][0]<=cut){ref=a[i][1];break}}var diff=x-ref,thr=k==='v'?0.03:0.3;return diff>thr?' ↗ RISING':diff<-thr?' ↘ FALLING':' → STEADY'}
-function spark(id,k,r,c,hideLabel){var a=hist[id+k]||[];if(a.length<2)return hideLabel?'':'<svg></svg><small>Collecting trend</small>';
-var ys=a.map(function(p){return p[1]}).concat(r),lo=Math.min.apply(0,ys),hi=Math.max.apply(0,ys),end=Date.now(),sb=sweetBand(r);
-var y=function(v){return 38-(v-lo)/(hi-lo||1)*36};
-var pts=a.map(function(p){return (200-(end-p[0])/216e5*200).toFixed(1)+','+y(p[1]).toFixed(1)}).join(' ');
-var svg='<svg viewBox="0 0 200 40" preserveAspectRatio="none"><rect width="200" y="'+y(r[1])+'" height="'+Math.max(1,y(r[0])-y(r[1]))+'" fill="#1E3A34"/><rect width="200" y="'+y(sb[1])+'" height="'+Math.max(1,y(sb[0])-y(sb[1]))+'" fill="#FACC1533"/><polyline fill="none" stroke="'+c+'" stroke-width="2" style="stroke:'+c+';filter:drop-shadow(0 0 3px '+c+')" points="'+pts+'"/></svg>';
-return hideLabel?svg:svg+'<small>Target '+r[0]+'–'+r[1]+' (Sweet '+sb[0].toFixed(DP[k])+'–'+sb[1].toFixed(DP[k])+')</small>'}
-function box(id,k,x,r){var c=colour(x,level(k,x,r));return '<div class="box"><small>'+NAMES[k]+'</small><div class="num" style="color:'+c+'">'+fmt(k,x)+'</div>'+spark(id,k,r,c,false)+'</div>'}
-function isDay(d){if(d.lightOn<0)return true;var n=new Date(),m=n.getHours()*60+n.getMinutes(),a=d.lightOn,b=d.lightOff;return a<b?m>=a&&m<b:m>=a||m<b}
-function until(d){if(d.lightOn<0)return '';var n=new Date(),day=isDay(d),x=((day?d.lightOff:d.lightOn)-n.getHours()*60-n.getMinutes()+1440)%1440;return (day?'☀ Lights off in ':'☾ Lights on in ')+Math.floor(x/60)+':'+('0'+x%60).slice(-2)}
 function status(d,r,perf){var worst=0,alerts=[],missing=false;['t','h','v'].forEach(function(k){var x=d[k],l=level(k,x,r[k]),key=d.id+k;if(x==null){missing=true;delete since[key];return}
 if(l<2)delete since[key];else if(!since[key])since[key]=Date.now();
 if(l>0){if(l>worst)worst=l;var dir=x<(r[k][0]+r[k][1])/2;alerts.push((dir?'▼ ':'▲ ')+NAMES[k]+(l==2?(dir?' LOW FOR ':' HIGH FOR ')+Math.floor((Date.now()-since[key])/6e4)+' MIN':(dir?' GETTING LOW':' GETTING HIGH')))}});
 var msgs=[];if(alerts.length)msgs.push(alerts.join(' · '));else if(missing)msgs.push('SOME READINGS MISSING');else msgs.push(perf?'★ SWEET SPOT LOCKED (+2 HITS)':'✓ ALL TARGETS IN RANGE');
-var day=isDay(d),u=until(d);msgs.push((day?'☀ DAY MODE':'☾ NIGHT MODE')+(u?' · '+u.toUpperCase():''));
+var day=isDay(d),u=until(d);msgs.push((day?'☀ DAY':'☾ NIGHT')+(u?' · '+u.toUpperCase():''));
 var c=combos['r_'+d.id]||{hits:0,best:0},onPorts=d.ports.filter(function(p){return p.on}).length;
-if(worst===0&&!perf){var off=['v','t','h'].map(function(k){if(d[k]==null||isBullseye(d[k],r[k]))return null;var mid=(r[k][0]+r[k][1])/2,df=mid-d[k];return NAMES[k]+' '+(df>0?'+':'')+df.toFixed(DP[k])+UNIT[k]}).filter(Boolean);if(off.length)msgs.push('⚡ BULLSEYE HINT: '+off[0].toUpperCase())}
-msgs.push('⚙ '+onPorts+'/'+d.ports.length+' PORTS ACTIVE · BEST STREAK: '+c.best+' HITS');
-return [msgs.join('   ///   '),colour(0,worst),worst]}
+if(worst===0&&!perf){var off=['v','t','h'].map(function(k){if(d[k]==null||isBullseye(d[k],r[k]))return null;var mid=(r[k][0]+r[k][1])/2,df=mid-d[k];return NAMES[k]+' '+(df>0?'+':'')+df.toFixed(DP[k])+UNIT[k]}).filter(Boolean);if(off.length)msgs.push('⚡ HINT: '+off[0].toUpperCase())}
+msgs.push('⚙ '+onPorts+'/'+d.ports.length+' PORTS · BEST: '+c.best+' HITS');
+return [msgs.join('  ///  '),colour(0,worst),worst]}
 function comboBadge(key,worst,perf){var c=combos[key]||(combos[key]={hits:0,best:0}),anim='',rank='DIALED IN!';if(worst===0){c.hits+=(perf?2:1);if(c.hits>c.best)c.best=c.hits;anim=(perf?'perfect':'pop')}else if(worst===1){anim='hold';rank='EDGE HOLD!'}else{if(c.hits>0)anim='break';c.hits=0;rank='COMBO BREAK!'}var mult=c.hits>=8640?5:c.hits>=2160?4:c.hits>=360?3:c.hits>=60?2:1;if(worst===0)rank=perf?'PERFECT!!':mult===5?'MASTER!!':mult===4?'MONSTER!':mult===3?'ULTRA!':mult===2?'SUPERB!':'DIALED IN!';return '<div class="combo" data-anim="'+anim+'" title="Best: '+c.best+' hits"><span class="hits">'+c.hits+' HITS</span><span class="mult">x'+mult+'</span><span class="rank">'+rank+'</span></div>'}
 function pulseCombos(){setTimeout(function(){Array.prototype.forEach.call(document.querySelectorAll('.combo[data-anim]'),function(el){var a=el.getAttribute('data-anim');if(a)el.classList.add(a)})},60)}
 function room(d,i){var day=isDay(d),r=cfg(d.id,i>0)[day?'day':'night'],a=['#C084FC','#38BDF8','#F472B6'][i%3];
 ['t','h','v'].forEach(function(k){record(d.id,k,d[k])});
-var perf=['t','h','v'].every(function(k){return d[k]!=null&&isBullseye(d[k],r[k])}),s=status(d,r,perf),vc=colour(d.v,level('v',d.v,r.v)),vsb=sweetBand(r.v);
-return '<section class="room '+(day?'day':'night')+'" style="--a:'+a+'"><div class="head"><h1>'+esc(d.name)+'</h1>'+comboBadge('r_'+d.id,s[2],s[2]===0&&perf)+'<small>'+until(d)+'</small></div><div class="status" style="color:'+s[1]+'"><span class="ticker">'+s[0]+'</span></div><div class="vpd-wrap"><div class="vpd'+(s[2]?' alert':'')+'" style="color:'+vc+'">'+fmt('v',d.v).replace(' kPa','')+'</div><div class="vpd-spark">'+spark(d.id,'v',r.v,vc,true)+'</div><small>VPD kPa · Target '+r.v[0]+'–'+r.v[1]+' (Sweet '+vsb[0].toFixed(2)+'–'+vsb[1].toFixed(2)+')'+trendArrow(d.id,'v',d.v)+'</small></div><div class="row">'+box(d.id,'t',d.t,r.t)+box(d.id,'h',d.h,r.h)+'</div><div class="row">'+d.ports.map(function(p){var f=/fan/i.test(p.name)&&p.on,spd=parseFloat(p.value)||5;return '<div class="port'+(p.on?' on':'')+'">'+(f?'<span class="fan" style="animation-duration:'+Math.max(.4,2.5-spd*.2)+'s">✣</span> ':'')+esc(p.name)+' '+esc(p.value)+'</div>'}).join('')+'</div></section>'}
+var perf=['t','h','v'].every(function(k){return d[k]!=null&&isBullseye(d[k],r[k])}),s=status(d,r,perf),vc=colour(d.v,level('v',d.v,r.v)),vsb=sweetBand(r.v),delay=-(Date.now()%16000);
+return '<section class="room '+(day?'day':'night')+'" style="--a:'+a+'"><div class="head"><h1>'+esc(d.name)+'</h1>'+comboBadge('r_'+d.id,s[2],s[2]===0&&perf)+'<small>'+until(d)+'</small></div><div class="status" style="color:'+s[1]+'"><span class="ticker" style="animation-delay:'+delay+'ms">'+s[0]+'</span></div><div class="vpd-wrap"><div class="vpd'+(s[2]?' alert':'')+'" style="color:'+vc+'">'+fmt('v',d.v).replace(' kPa','')+'</div><div class="vpd-spark">'+spark(d.id,'v',r.v,vc,true)+'</div><small>VPD kPa · Target '+r.v[0]+'–'+r.v[1]+' (Sweet '+vsb[0].toFixed(2)+'–'+vsb[1].toFixed(2)+')'+trendArrow(d.id,'v',d.v)+'</small></div><div class="row">'+box(d.id,'t',d.t,r.t)+box(d.id,'h',d.h,r.h)+'</div><div class="row">'+d.ports.map(function(p){var f=/fan/i.test(p.name)&&p.on,spd=parseFloat(p.value)||5;return '<div class="port'+(p.on?' on':'')+'">'+(f?'<span class="fan" style="animation-duration:'+Math.max(.4,2.5-spd*.2)+'s">✣</span> ':'')+esc(p.name)+' '+esc(p.value)+'</div>'}).join('')+'</div></section>'}
 function draw(){$('rooms').innerHTML=devices.map(room).join('');
 var wd=devices.filter(function(d){return d.ph!=null||d.ec!=null||d.wt!=null});
 if(wd.length){var ww=0,wp=true;wd.forEach(function(d){var r=cfg(d.id).water;['ph','ec','wt'].forEach(function(k){if(d[k]!=null){ww=Math.max(ww,level(k,d[k],r[k]));if(!isBullseye(d[k],r[k]))wp=false}})});
