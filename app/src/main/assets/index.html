@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;800&display=swap">
+<link rel="stylesheet" href="https://googleapis.com">
 <style>
 :root{--ok:#34D399;--warn:#FBBF24;--bad:#FB7185;--dim:#A5B4CB;--pink:#E879F9}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -39,7 +39,7 @@ function load(k,d){try{return JSON.parse(localStorage.getItem(k))||d}catch(e){re
 function save(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return '&#'+c.charCodeAt(0)+';'})}
 var DEF={day:{t:[20,28],h:[40,65],v:[1,1.5]},night:{t:[16,22],h:[45,65],v:[.8,1.2]},water:{ph:[5.5,6.5],ec:[.8,2.4],wt:[18,24]}};
-var targets=load('targets',{}),hist=load('history',{}),since={},last=0,devices=[];
+var targets=load('targets',{}),hist=load('history',{}),since={},last=0,err='',devices=[];
 var NAMES={t:'Temp',h:'Humidity',v:'VPD',ph:'pH',ec:'EC',wt:'Water temp'},UNIT={t:'°C',h:'%',v:'',ph:'',ec:'',wt:'°C'},EDGE={t:1,h:3,v:.1,ph:.15,ec:.15,wt:1},DP={t:1,h:0,v:2,ph:1,ec:2,wt:1};
 var VEG={day:{t:[22,30],h:[55,78],v:[.8,1.2]},night:{t:[18,24],h:[55,75],v:[.6,1]},water:DEF.water};
 function cfg(id,veg){if(!targets[id])targets[id]=JSON.parse(JSON.stringify(veg?VEG:DEF));return targets[id]}
@@ -61,12 +61,12 @@ if(l>worst){worst=l;var dir=x<(r[k][0]+r[k][1])/2;text=(dir?'▼ ':'▲ ')+NAMES
 if(!worst&&missing)return ['Some readings missing','var(--dim)',0];return [text,colour(0,worst),worst]}
 function room(d,i){var day=isDay(d),r=cfg(d.id,i>0)[day?'day':'night'],s=status(d,r),a=['#C084FC','#38BDF8','#F472B6'][i%3];
 ['t','h','v'].forEach(function(k){record(d.id,k,d[k])});
-return '<section class="room '+(day?'day':'night')+'" style="--a:'+a+'"><div class="head"><h1>'+esc(d.name)+'</h1><small>'+until(d)+'</small></div><div class="status" style="color:'+s[1]+'">'+s[0]+'</div><div><div class="vpd'+(s[2]?' alert':'')+'" style="color:'+colour(d.v,level('v',d.v,r.v))+'">'+fmt('v',d.v)+'</div><div style="text-align:center"><small>VPD kPa, target '+r.v[0]+' to '+r.v[1]+'</small></div></div><div class="row">'+box(d.id,'t',d.t,r.t)+box(d.id,'h',d.h,r.h)+'</div><div class="row">'+d.ports.map(function(p){var f=/fan/i.test(p.name)&&p.on;return '<div class="port'+(p.on?' on':'')+'">'+(f?'<span class="fan" style="animation-duration:'+Math.max(.4,2.5-p.value*.2)+'s">✣</span> ':'')+esc(p.name)+' '+esc(p.value)+'</div>'}).join('')+'</div></section>'}
+return '<section class="room '+(day?'day':'night')+'" style="--a:'+a+'"><div class="head"><h1>'+esc(d.name)+'</h1><small>'+until(d)+'</small></div><div class="status" style="color:'+s[1]+'">'+s[0]+'</div><div><div class="vpd'+(s[2]?' alert':'')+'" style="color:'+colour(d.v,level('v',d.v,r.v))+'">'+fmt('v',d.v)+'</div><div style="text-align:center"><small>VPD kPa, target '+r.v[0]+' to '+r.v[1]+'</small></div></div><div class="row">'+box(d.id,'t',d.t,r.t)+box(d.id,'h',d.h,r.h)+'</div><div class="row">'+d.ports.map(function(p){var f=/fan/i.test(p.name)&&p.on,spd=parseFloat(p.value)||5;return '<div class="port'+(p.on?' on':'')+'">'+(f?'<span class="fan" style="animation-duration:'+Math.max(.4,2.5-spd*.2)+'s">✣</span> ':'')+esc(p.name)+' '+esc(p.value)+'</div>'}).join('')+'</div></section>'}
 function draw(){$('rooms').innerHTML=devices.map(room).join('');
 $('water').innerHTML=devices.filter(function(d){return d.ph!=null||d.ec!=null||d.wt!=null}).map(function(d){var r=cfg(d.id).water;return ['ph','ec','wt'].map(function(k){record(d.id,k,d[k]);return box(d.id,k,d[k],r[k])}).join('')}).join('');save('history',hist)}
-function render(list){devices=list;last=Date.now();hideLogin();draw()}
-function failed(m){$('link').title=m;if(!last)$('link').textContent='● '+m}
-function tick(){var n=new Date();$('clock').textContent=('0'+n.getHours()).slice(-2)+':'+('0'+n.getMinutes()).slice(-2);if(!last)return;var age=Math.round((Date.now()-last)/1000),old=age>30;$('link').textContent='● Updated '+age+' s ago';$('link').style.color=old?'var(--bad)':'var(--ok)';$('rooms').style.opacity=$('water').style.opacity=old?.4:1}
+function render(list){devices=list;last=Date.now();err='';hideLogin();draw()}
+function failed(m){err=m;$('link').title=m;$('link').style.color='var(--bad)';if(!last)$('link').textContent='● '+m}
+function tick(){var n=new Date();$('clock').textContent=('0'+n.getHours()).slice(-2)+':'+('0'+n.getMinutes()).slice(-2);if(!last)return;var age=Math.round((Date.now()-last)/1000),old=age>30;$('link').textContent=(err?'● Offline · ':'● ')+'Updated '+age+' s ago';$('link').style.color=(old||err)?'var(--bad)':'var(--ok)';$('rooms').style.opacity=$('water').style.opacity=old?.4:1}
 setInterval(tick,1000);
 function showLogin(m){$('login').style.display='block';$('msg').textContent=m}
 function hideLogin(){$('login').style.display='none'}
