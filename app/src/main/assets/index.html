@@ -1,632 +1,147 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-<title>AC Infinity Arcade HUD</title>
-<link rel="preconnect" href="https://googleapis.com">
-<link rel="preconnect" href="https://gstatic.com" crossorigin>
-<link href="https://googleapis.com" rel="stylesheet">
-<style>
-  :root {
-    --bg: #070510;
-    --panel: rgba(14, 10, 30, 0.86);
-    --neon-purple: #b84dff;
-    --neon-purple-glow: rgba(184, 77, 255, 0.65);
-    --neon-cyan: #22d3ee;
-    --neon-green: #2ee6a6;
-    --neon-gold: #facc15;
-    --neon-red: #ff3b6b;
-    --text-dim: #94a3b8;
-    --font: 'Orbitron', system-ui, -apple-system, sans-serif;
-  }
-  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-tap-highlight-color: transparent; }
-  html, body {
-    width: 100%; height: 100%; overflow: hidden;
-    background: var(--bg); color: #f8fafc; font-family: var(--font);
-  }
-  body::before {
-    content: ""; position: fixed; inset: 0; z-index: 0; pointer-events: none;
-    background:
-      radial-gradient(circle at 50% 15%, rgba(168, 85, 247, 0.18), transparent 60%),
-      linear-gradient(to bottom, rgba(7, 5, 16, 0.4) 0%, rgba(7, 5, 16, 0.85) 65%, #070510 100%),
-      repeating-linear-gradient(90deg, rgba(168, 85, 247, 0.12) 0 1px, transparent 1px 64px),
-      repeating-linear-gradient(0deg, rgba(34, 211, 238, 0.10) 0 1px, transparent 1px 44px);
-    background-position: center bottom;
-  }
-  .scanlines {
-    position: fixed; inset: 0; z-index: 50; pointer-events: none;
-    background: repeating-linear-gradient(to bottom, rgba(0,0,0,0) 0px, rgba(0,0,0,0) 2px, rgba(0,0,0,0.22) 3px, rgba(0,0,0,0.22) 4px);
-  }
-  #app {
-    position: relative; z-index: 1; width: 100%; height: 100%;
-    display: flex; flex-direction: column; padding: 8px 12px 6px; gap: 6px;
-  }
-  header {
-    display: flex; align-items: center; justify-content: space-between; gap: 10px;
-    height: 30px; flex-shrink: 0;
-  }
-  .room-wrap { display: flex; align-items: center; gap: 8px; min-width: 0; }
-  .room-title {
-    font-size: 14px; font-weight: 800; letter-spacing: 0.06em; color: #e2e8f0;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-    text-shadow: 0 0 10px rgba(184, 77, 255, 0.5);
-  }
-  .light-pill {
-    display: inline-flex; align-items: center; gap: 5px;
-    padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 700;
-    background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(250, 204, 21, 0.55);
-    color: var(--neon-gold); box-shadow: 0 0 10px rgba(250, 204, 21, 0.25);
-    white-space: nowrap;
-  }
-  .light-pill.night { border-color: rgba(56, 189, 248, 0.55); color: #38bdf8; box-shadow: 0 0 10px rgba(56, 189, 248, 0.25); }
-  .ticker-box {
-    flex: 1; overflow: hidden; height: 24px; border-radius: 999px;
-    background: rgba(15, 12, 34, 0.8); border: 1px solid rgba(184, 77, 255, 0.35);
-    display: flex; align-items: center; position: relative;
-  }
-  .ticker-track {
-    display: inline-block; white-space: nowrap; font-size: 11px; font-weight: 700;
-    letter-spacing: 0.06em; color: #cbd5e1; padding-left: 100%;
-    animation: marquee 18s linear infinite; will-change: transform;
-  }
-  @keyframes marquee { 0% { transform: translate3d(0,0,0); } 100% { transform: translate3d(-100%,0,0); } }
-  .gear-btn {
-    background: rgba(18, 14, 40, 0.9); border: 1px solid var(--neon-purple);
-    color: #f8fafc; border-radius: 8px; padding: 4px 10px; font-family: var(--font);
-    font-size: 11px; font-weight: 700; cursor: pointer;
-    box-shadow: 0 0 10px rgba(184, 77, 255, 0.35);
-  }
-  .grid-main {
-    flex: 1; min-height: 0; display: grid;
-    grid-template-rows: 1.24fr 0.86fr; gap: 8px;
-  }
-  .row-top {
-    display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; min-height: 0;
-  }
-  .row-bottom {
-    display: grid; grid-template-columns: 1.15fr 1fr; gap: 12px; min-height: 0;
-  }
-  .unit-col { display: flex; flex-direction: column; min-height: 0; gap: 5px; }
-  .stepped-card {
-    position: relative; flex: 1; min-height: 0;
-    display: flex; flex-direction: column; justify-content: space-between;
-    padding: 8px 14px 8px;
-  }
-  .step-svg {
-    position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none;
-    filter: drop-shadow(0 0 7px var(--neon-purple-glow));
-  }
-  .step-svg path {
-    fill: var(--panel); stroke: var(--neon-purple); stroke-width: 2.2;
-    vector-effect: non-scaling-stroke; transition: stroke 0.25s ease;
-  }
-  .stepped-card.state-sweet .step-svg { filter: drop-shadow(0 0 9px rgba(250, 204, 21, 0.55)); }
-  .stepped-card.state-sweet .step-svg path { stroke: var(--neon-gold); }
-  .stepped-card.state-warn .step-svg { filter: drop-shadow(0 0 10px rgba(255, 59, 107, 0.75)); }
-  .stepped-card.state-warn .step-svg path { stroke: var(--neon-red); }
-
-  .card-top { position: relative; z-index: 2; display: flex; flex-direction: column; }
-  .card-label {
-    font-size: clamp(11px, 1.8vh, 15px); font-weight: 700; color: #e2e8f0;
-    letter-spacing: 0.04em; margin-bottom: 1px;
-  }
-  .big-val {
-    font-size: clamp(38px, 8.6vh, 84px); font-weight: 900; line-height: 0.96;
-    letter-spacing: -0.02em; color: var(--neon-green);
-    text-shadow: 0 0 16px rgba(46, 230, 166, 0.45);
-    white-space: nowrap;
-  }
-  .big-val .unit { font-size: 0.56em; font-weight: 800; margin-left: 2px; opacity: 0.95; }
-  .big-val.sweet { color: var(--neon-gold); text-shadow: 0 0 18px rgba(250, 204, 21, 0.55); }
-  .big-val.warn { color: var(--neon-red); text-shadow: 0 0 18px rgba(255, 59, 107, 0.65); }
-
-  .card-bot { position: relative; z-index: 2; display: flex; flex-direction: column; gap: 3px; }
-  .spark-wrap { width: 100%; height: clamp(22px, 4.4vh, 38px); }
-  .spark-wrap svg { width: 100%; height: 100%; overflow: visible; display: block; }
-  .range-line {
-    font-size: clamp(11px, 1.7vh, 14px); font-weight: 700; letter-spacing: 0.04em;
-    color: #cbd5e1; display: flex; align-items: center; gap: 6px;
-  }
-  .range-line .star { color: var(--neon-gold); }
-
-  .pills-row {
-    display: grid; grid-template-columns: 1fr 1fr; gap: 6px; height: 28px; flex-shrink: 0;
-  }
-  .pills-row.single { grid-template-columns: 1fr; }
-  .port-pill {
-    display: flex; align-items: center; justify-content: center; gap: 5px;
-    border-radius: 999px; padding: 0 10px; font-size: clamp(10px, 1.5vh, 13px); font-weight: 800;
-    background: rgba(12, 18, 36, 0.9); border: 1.5px solid #334155; color: #94a3b8;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  }
-  .port-pill.active {
-    border-color: #38bdf8; color: #f8fafc;
-    box-shadow: 0 0 10px rgba(56, 189, 248, 0.45), inset 0 0 8px rgba(56, 189, 248, 0.2);
-  }
-  .port-pill.inactive {
-    border-color: rgba(184, 77, 255, 0.45); color: #cbd5e1;
-  }
-  .combo-notch-badge {
-    position: absolute; top: 2px; right: 4px; z-index: 4;
-    padding: 4px 12px; border-radius: 999px;
-    background: linear-gradient(90deg, rgba(28, 16, 54, 0.96), rgba(42, 18, 72, 0.96));
-    border: 1.5px solid var(--neon-gold);
-    box-shadow: 0 0 12px rgba(250, 204, 21, 0.45);
-    font-size: clamp(10px, 1.55vh, 13px); font-weight: 900; letter-spacing: 0.04em;
-    color: var(--neon-gold); white-space: nowrap; cursor: pointer;
-  }
-  .combo-notch-badge .mult { color: #38bdf8; margin-left: 4px; }
-  .combo-notch-badge.danger {
-    border-color: var(--neon-red); color: var(--neon-red);
-    box-shadow: 0 0 14px rgba(255, 59, 107, 0.7); animation: pulseWarn 0.7s infinite alternate;
-  }
-  @keyframes pulseWarn { from { transform: scale(1); } to { transform: scale(1.04); } }
-
-  .res-split {
-    display: grid; grid-template-columns: 1fr 1fr; gap: 14px; height: 100%; align-items: center;
-  }
-  .res-metric { display: flex; flex-direction: column; justify-content: space-between; height: 100%; }
-
-  footer {
-    height: 18px; flex-shrink: 0; display: flex; align-items: center; justify-content: flex-end;
-    gap: 14px; font-size: 11px; font-weight: 700; color: var(--neon-green);
-    padding: 0 4px;
-  }
-  .live-dot {
-    display: inline-block; width: 7px; height: 7px; border-radius: 50%;
-    background: var(--neon-green); box-shadow: 0 0 8px var(--neon-green); margin-right: 5px;
-  }
-
-  /* Modal */
-  .modal-backdrop {
-    position: fixed; inset: 0; z-index: 100; background: rgba(4, 3, 12, 0.88);
-    display: none; align-items: center; justify-content: center; padding: 14px;
-  }
-  .modal-backdrop.open { display: flex; }
-  .modal-card {
-    width: 100%; max-width: 680px; max-height: 92vh; overflow-y: auto;
-    background: #0e0a20; border: 2px solid var(--neon-purple); border-radius: 16px;
-    box-shadow: 0 0 28px rgba(184, 77, 255, 0.5); padding: 16px;
-    display: flex; flex-direction: column; gap: 12px;
-  }
-  .modal-header { display: flex; justify-content: space-between; align-items: center; }
-  .modal-title { font-size: 16px; font-weight: 900; color: var(--neon-cyan); }
-  .preset-row { display: flex; flex-wrap: wrap; gap: 6px; }
-  .preset-btn {
-    background: #181236; border: 1px solid var(--neon-purple); color: #f8fafc;
-    border-radius: 8px; padding: 6px 10px; font-family: var(--font); font-size: 11px; font-weight: 700; cursor: pointer;
-  }
-  .preset-btn.active { background: var(--neon-purple); color: #070510; }
-  .target-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
-  .t-group {
-    background: rgba(22, 16, 48, 0.85); border: 1px solid rgba(184, 77, 255, 0.35);
-    border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 6px;
-  }
-  .t-group h4 { font-size: 12px; color: var(--neon-gold); }
-  .t-inputs { display: flex; gap: 6px; align-items: center; }
-  .t-inputs input {
-    width: 100%; background: #070510; border: 1px solid #475569; color: #f8fafc;
-    border-radius: 6px; padding: 6px; font-family: var(--font); font-size: 13px; font-weight: 700;
-  }
-  .t-inputs input:disabled { opacity: 0.45; border-color: #1e293b; }
-  .sticky-actions {
-    position: sticky; bottom: 0; background: #0e0a20; padding-top: 8px;
-    border-top: 1px solid rgba(184, 77, 255, 0.3); display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end;
-  }
-  .btn {
-    border: none; border-radius: 8px; padding: 8px 14px; font-family: var(--font);
-    font-size: 12px; font-weight: 800; cursor: pointer;
-  }
-  .btn-save { background: var(--neon-green); color: #051b14; }
-  .btn-cancel { background: #334155; color: #f8fafc; }
-  .btn-danger { background: rgba(255, 59, 107, 0.2); border: 1px solid var(--neon-red); color: var(--neon-red); }
-</style>
-</head>
-<body>
-<div class="scanlines"></div>
-<div id="app">
-  <header>
-    <div class="room-wrap">
-      <div class="room-title" id="roomName">GROW ROOM HUD</div>
-      <div class="light-pill" id="lightPill">☀ --:--</div>
-    </div>
-    <div class="ticker-box">
-      <div class="ticker-track" id="tickerText">INITIALIZING TELEMETRY LINK...</div>
-    </div>
-    <button class="gear-btn" onclick="openModal()">⚙ TARGETS</button>
-  </header>
-
-  <main class="grid-main">
-    <!-- TOP ROW: VPD | TEMP | HUMIDITY -->
-    <section class="row-top">
-      <!-- VPD -->
-      <div class="unit-col">
-        <div class="stepped-card" id="card-vpd">
-          <svg class="step-svg" viewBox="0 0 320 190" preserveAspectRatio="none">
-            <path d="M 14,2 L 198,2 Q 210,2 210,14 L 210,36 Q 210,48 222,48 L 306,48 Q 318,48 318,60 L 318,176 Q 318,188 306,188 L 14,188 Q 2,188 2,176 L 2,14 Q 2,2 14,2 Z" />
-          </svg>
-          <div class="card-top">
-            <div class="card-label">VPD</div>
-            <div class="big-val" id="val-vpd">--<span class="unit">kPa</span></div>
-          </div>
-          <div class="card-bot">
-            <div class="spark-wrap" id="spark-vpd"></div>
-            <div class="range-line" id="rng-vpd">0.80–1.20 · <span class="star">★0.95–1.05</span></div>
-          </div>
-        </div>
-        <div class="pills-row single" id="pills-vpd">
-          <div class="port-pill inactive">Humidifier --</div>
-        </div>
-      </div>
-
-      <!-- TEMP -->
-      <div class="unit-col">
-        <div class="stepped-card" id="card-temp">
-          <svg class="step-svg" viewBox="0 0 320 190" preserveAspectRatio="none">
-            <path d="M 14,2 L 242,2 Q 254,2 254,14 L 254,36 Q 254,48 266,48 L 306,48 Q 318,48 318,60 L 318,176 Q 318,188 306,188 L 14,188 Q 2,188 2,176 L 2,14 Q 2,2 14,2 Z" />
-          </svg>
-          <div class="card-top">
-            <div class="card-label">Temp</div>
-            <div class="big-val" id="val-temp">--<span class="unit">°C</span></div>
-          </div>
-          <div class="card-bot">
-            <div class="spark-wrap" id="spark-temp"></div>
-            <div class="range-line" id="rng-temp">22–26 · <span class="star">★23.5–24.5</span></div>
-          </div>
-        </div>
-        <div class="pills-row" id="pills-temp">
-          <div class="port-pill inactive">Heater --</div>
-          <div class="port-pill inactive">Fan --</div>
-        </div>
-      </div>
-
-      <!-- HUMIDITY -->
-      <div class="unit-col">
-        <div class="stepped-card" id="card-hum">
-          <svg class="step-svg" viewBox="0 0 320 190" preserveAspectRatio="none">
-            <path d="M 14,2 L 194,2 Q 206,2 206,14 L 206,36 Q 206,48 218,48 L 306,48 Q 318,48 318,60 L 318,176 Q 318,188 306,188 L 14,188 Q 2,188 2,176 L 2,14 Q 2,2 14,2 Z" />
-          </svg>
-          <div class="card-top">
-            <div class="card-label">Humidity</div>
-            <div class="big-val" id="val-hum">--<span class="unit">%</span></div>
-          </div>
-          <div class="card-bot">
-            <div class="spark-wrap" id="spark-hum"></div>
-            <div class="range-line" id="rng-hum">55–70 · <span class="star">★60–65</span></div>
-          </div>
-        </div>
-        <div class="pills-row" id="pills-hum">
-          <div class="port-pill inactive">Dim Light --</div>
-          <div class="port-pill inactive">Light --</div>
-        </div>
-      </div>
-    </section>
-
-    <!-- BOTTOM ROW: PH & EC | WATER TEMP + COMBO NOTCH -->
-    <section class="row-bottom">
-      <!-- RESERVOIR PH & EC -->
-      <div class="stepped-card" id="card-res">
-        <svg class="step-svg" viewBox="0 0 460 150" preserveAspectRatio="none">
-          <path d="M 14,2 L 325,2 Q 337,2 337,14 L 337,24 Q 337,36 349,36 L 446,36 Q 458,36 458,48 L 458,136 Q 458,148 446,148 L 14,148 Q 2,148 2,136 L 2,14 Q 2,2 14,2 Z" />
-        </svg>
-        <div class="res-split" style="position:relative; z-index:2;">
-          <div class="res-metric">
-            <div>
-              <div class="card-label">Reservoir pH</div>
-              <div class="big-val" id="val-ph" style="font-size:clamp(34px,7.2vh,70px);">--</div>
-            </div>
-            <div class="range-line" id="rng-ph">5.8–6.2 · <span class="star">★5.9–6.1</span></div>
-          </div>
-          <div class="res-metric">
-            <div>
-              <div class="card-label">EC</div>
-              <div class="big-val" id="val-ec" style="font-size:clamp(34px,7.2vh,70px);">--<span class="unit">mS</span></div>
-            </div>
-            <div class="range-line" id="rng-ec">1.2–1.8 · <span class="star">★1.4–1.6</span></div>
-          </div>
-        </div>
-      </div>
-
-      <!-- WATER TEMP + TUCKED COMBO BADGE -->
-      <div class="stepped-card" id="card-wtemp">
-        <div class="combo-notch-badge" id="comboBadge" onclick="openModal()">
-          <span id="ptsText">0 PTS</span> <span class="mult" id="multText">x1</span>
-        </div>
-        <svg class="step-svg" viewBox="0 0 420 150" preserveAspectRatio="none">
-          <path d="M 14,2 L 198,2 Q 210,2 210,14 L 210,26 Q 210,38 222,38 L 406,38 Q 418,38 418,50 L 418,136 Q 418,148 406,148 L 14,148 Q 2,148 2,136 L 2,14 Q 2,2 14,2 Z" />
-        </svg>
-        <div class="card-top">
-          <div class="card-label">Water temp</div>
-          <div class="big-val" id="val-wtemp" style="font-size:clamp(34px,7.2vh,70px);">--<span class="unit">°C</span></div>
-        </div>
-        <div class="card-bot">
-          <div class="spark-wrap" id="spark-wtemp"></div>
-          <div class="range-line" id="rng-wtemp">16–20 · <span class="star">★17.5–18.5</span></div>
-        </div>
-      </div>
-    </section>
-  </main>
-
-  <footer>
-    <span id="highScoreFoot">BEST: 0 PTS</span>
-    <span><span class="live-dot"></span><span id="updatedAgo">Waiting for poll...</span></span>
-  </footer>
-</div>
-
-<!-- TARGETS & ARCADE MODAL -->
-<div class="modal-backdrop" id="targetModal">
-  <div class="modal-card">
-    <div class="modal-header">
-      <div class="modal-title">STAGE PRESETS & TARGETS</div>
-      <label style="font-size:11px;display:flex;align-items:center;gap:6px;">
-        <input type="checkbox" id="syncCtrl" checked /> Sync Controller
-      </label>
-    </div>
-    <div class="preset-row">
-      <button class="preset-btn" onclick="applyPreset('clone')">Clone</button>
-      <button class="preset-btn" onclick="applyPreset('veg')">Veg</button>
-      <button class="preset-btn" onclick="applyPreset('early')">Early Flower</button>
-      <button class="preset-btn" onclick="applyPreset('late')">Late Flower</button>
-      <select id="sweetPct" class="preset-btn">
-        <option value="0.20">Sweet Spot 20%</option>
-        <option value="0.30" selected>Sweet Spot 30%</option>
-        <option value="0.40">Sweet Spot 40%</option>
-        <option value="0.50">Sweet Spot 50%</option>
-      </select>
-    </div>
-    <div class="target-grid">
-      <div class="t-group"><h4>VPD (kPa)</h4><div class="t-inputs"><input id="in-vpd-min" type="number" step="0.05"><input id="in-vpd-max" type="number" step="0.05"></div></div>
-      <div class="t-group"><h4>Temp (°C)</h4><div class="t-inputs"><input id="in-temp-min" type="number" step="0.5"><input id="in-temp-max" type="number" step="0.5"></div></div>
-      <div class="t-group"><h4>Humidity (%)</h4><div class="t-inputs"><input id="in-hum-min" type="number" step="1"><input id="in-hum-max" type="number" step="1"></div></div>
-      <div class="t-group"><h4>Water Temp (°C)</h4><div class="t-inputs"><input id="in-wtemp-min" type="number" step="0.5"><input id="in-wtemp-max" type="number" step="0.5"></div></div>
-      <div class="t-group"><h4>Reservoir pH</h4><div class="t-inputs"><input id="in-ph-min" type="number" step="0.1"><input id="in-ph-max" type="number" step="0.1"></div></div>
-      <div class="t-group"><h4>EC (mS)</h4><div class="t-inputs"><input id="in-ec-min" type="number" step="0.1"><input id="in-ec-max" type="number" step="0.1"></div></div>
-    </div>
-    <div class="sticky-actions">
-      <button class="btn btn-danger" onclick="resetScores()">Reset Scores</button>
-      <button class="btn btn-danger" onclick="doLogout()">Sign Out</button>
-      <button class="btn btn-cancel" onclick="closeModal()">Cancel</button>
-      <button class="btn btn-save" onclick="saveTargets()">Save</button>
-    </div>
-  </div>
-</div>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <script>
-const PRESETS = {
-  clone: { vpd:[0.60,0.90], temp:[23,26], hum:[70,80], wtemp:[18,21], ph:[5.7,6.1], ec:[0.6,1.0] },
-  veg:   { vpd:[0.80,1.15], temp:[23,27], hum:[60,70], wtemp:[17,20], ph:[5.8,6.2], ec:[1.1,1.6] },
-  early: { vpd:[1.00,1.35], temp:[22,26], hum:[50,60], wtemp:[16,19], ph:[5.8,6.2], ec:[1.5,2.0] },
-  late:  { vpd:[1.20,1.55], temp:[20,25], hum:[42,52], wtemp:[15,18], ph:[5.9,6.3], ec:[1.4,1.9] }
-};
-
-let cfg = JSON.parse(localStorage.getItem('aci_cfg') || 'null') || {
-  sync: true, sweet: 0.30,
-  vpd: [0.85, 1.25], temp:, hum:, wtemp:, ph: [5.8, 6.2], ec: [1.2, 1.8]
-};
-let arcade = JSON.parse(localStorage.getItem('aci_arcade') || '{"pts":0,"best":0,"streak":0,"grace":0}');
-let hist = { vpd:[], temp:[], hum:[], wtemp:[] };
-let lastPollTs = 0, lastAutoTargets = null;
-
-try {
-  if (window.App && App.loadHistory) {
-    const raw = App.loadHistory();
-    if (raw) { const parsed = JSON.parse(raw); if (parsed && parsed.temp) hist = parsed; }
-  }
-} catch(e) {}
-
-function getBands(key) {
-  let [min, max] = cfg[key];
-  if (cfg.sync && lastAutoTargets) {
-    const at = lastAutoTargets;
-    if (key === 'temp') {
-      if (at.activeLt === 1 && at.devLt != null) min = Number(at.devLt);
-      if (at.activeHt === 1 && at.devHt != null) max = Number(at.devHt);
-    } else if (key === 'hum') {
-      if (at.activeLh === 1 && at.devLh != null) min = Number(at.devLh);
-      if (at.activeHh === 1 && at.devHh != null) max = Number(at.devHh);
-    } else if (key === 'vpd') {
-      if (at.activeLv === 1 && at.devLv != null) min = Number(at.devLv) / 100;
-      if (at.activeHv === 1 && at.devHv != null) max = Number(at.devHv) / 100;
-    }
-  }
-  const span = Math.max(0.01, max - min);
-  const pad = span * (1 - cfg.sweet) * 0.5;
-  return { min, max, sMin: min + pad, sMax: max - pad };
-}
-
-function classify(val, b) {
-  if (val == null || isNaN(val)) return 'ok';
-  if (val >= b.sMin && val <= b.sMax) return 'sweet';
-  if (val >= b.min && val <= b.max) return 'ok';
-  return 'warn';
-}
-
-function renderSpark(elId, arr, b) {
-  const el = document.getElementById(elId);
-  if (!el) return;
-  const pts = (arr || []).slice(-60);
-  const W = 280, H = 34;
-  if (pts.length < 2) { el.innerHTML = ''; return; }
-  const vals = pts.map(p => p.v);
-  const lo = Math.min(b.min, ...vals) - (b.max - b.min) * 0.15;
-  const hi = Math.max(b.max, ...vals) + (b.max - b.min) * 0.15;
-  const yOf = v => H - ((v - lo) / Math.max(0.001, hi - lo)) * H;
-  const xOf = i => (i / (pts.length - 1)) * W;
-
-  const yBandTop = yOf(b.max), yBandH = Math.max(2, yOf(b.min) - yBandTop);
-  const ySweetTop = yOf(b.sMax), ySweetH = Math.max(2, yOf(b.sMin) - ySweetTop);
-  const poly = pts.map((p, i) => `${xOf(i).toFixed(1)},${yOf(p.v).toFixed(1)}`).join(' ');
-  const lastX = xOf(pts.length - 1).toFixed(1), lastY = yOf(pts[pts.length - 1].v).toFixed(1);
-
-  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
-    <rect x="0" y="${yBandTop.toFixed(1)}" width="${W}" height="${yBandH.toFixed(1)}" fill="#1E3A34" rx="2"/>
-    <rect x="0" y="${ySweetTop.toFixed(1)}" width="${W}" height="${ySweetH.toFixed(1)}" fill="rgba(250,204,21,0.22)" rx="2"/>
-    <polyline fill="none" stroke="#2ee6a6" stroke-width="2.2" points="${poly}"/>
-    <circle cx="${lastX}" cy="${lastY}" r="3.4" fill="#facc15"/>
-  </svg>`;
-}
-
-function updateMetric(key, val, unit, dec, cardId, valId, rngId, sparkId) {
-  const b = getBands(key);
-  const st = classify(val, b);
-  const card = document.getElementById(cardId);
-  const vEl = document.getElementById(valId);
-  const rEl = document.getElementById(rngId);
-  card.className = 'stepped-card' + (st === 'sweet' ? ' state-sweet' : st === 'warn' ? ' state-warn' : '');
-  vEl.className = 'big-val' + (st === 'sweet' ? ' sweet' : st === 'warn' ? ' warn' : '');
-  vEl.innerHTML = (val != null ? val.toFixed(dec) : '--') + (unit ? `<span class="unit">${unit}</span>` : '');
-  rEl.innerHTML = `${b.min.toFixed(dec)}–${b.max.toFixed(dec)} · <span class="star">★${b.sMin.toFixed(dec)}–${b.sMax.toFixed(dec)}</span>`;
-  if (sparkId) renderSpark(sparkId, hist[key], b);
-  return st;
-}
-
-function stepArcade(states) {
-  let gain = 0, anyWarn = false;
-  states.forEach(s => {
-    if (s === 'sweet') gain += 25;
-    else if (s === 'ok') gain += 10;
-    else if (s === 'warn') anyWarn = true;
-  });
-  const badge = document.getElementById('comboBadge');
-  if (anyWarn) {
-    arcade.grace++;
-    if (arcade.grace <= 3) {
-      badge.className = 'combo-notch-badge danger';
-      document.getElementById('ptsText').textContent = `DANGER! (${4 - arcade.grace})`;
-      return;
-    } else {
-      arcade.streak = 0;
-      badge.className = 'combo-notch-badge danger';
-      document.getElementById('ptsText').textContent = 'COMBO BREAK!';
-      localStorage.setItem('aci_arcade', JSON.stringify(arcade));
-      return;
-    }
-  }
-  arcade.grace = 0;
-  arcade.streak++;
-  const mult = arcade.streak >= 8640 ? 5 : arcade.streak >= 2160 ? 4 : arcade.streak >= 360 ? 3 : arcade.streak >= 60 ? 2 : 1;
-  arcade.pts += gain * mult;
-  if (arcade.pts > arcade.best) arcade.best = arcade.pts;
-  localStorage.setItem('aci_arcade', JSON.stringify(arcade));
-
-  badge.className = 'combo-notch-badge';
-  const fmtPts = arcade.pts >= 1000 ? (arcade.pts / 1000).toFixed(1) + 'K' : arcade.pts;
-  const tier = mult >= 4 ? 'GODLIKE!' : mult === 3 ? 'ULTRA!' : mult === 2 ? 'SUPER!' : '';
-  document.getElementById('ptsText').textContent = `${fmtPts} PTS`;
-  document.getElementById('multText').textContent = `x${mult} ${tier}`;
-  const fmtBest = arcade.best >= 1000 ? (arcade.best / 1000).toFixed(1) + 'K' : arcade.best;
-  document.getElementById('highScoreFoot').textContent = `BEST: ${fmtBest} PTS`;
-}
-
-window.render = function(payload) {
-  try {
-    const list = typeof payload === 'string' ? JSON.parse(payload) : payload;
-    const dev = Array.isArray(list) ? list[0] : list;
-    if (!dev) return;
-    lastPollTs = Date.now();
-    document.getElementById('roomName').textContent = (dev.devName || 'AC INFINITY HUD').toUpperCase();
-    if (dev.autoTargets) lastAutoTargets = dev.autoTargets;
-
-    const info = dev.devSetting || dev;
-    const temp = info.temperature != null ? info.temperature / 100 : null;
-    const hum = info.humidity != null ? info.humidity / 100 : null;
-    const vpd = info.vpdnums != null ? info.vpdnums / 100 : null;
-    const wtemp = info.waterTemp != null ? info.waterTemp / 100 : (dev.waterTemp != null ? dev.waterTemp / 100 : null);
-    const ph = info.ph != null ? info.ph / 100 : (dev.ph != null ? dev.ph / 100 : null);
-    const ec = info.ec != null ? info.ec / 100 : (dev.ec != null ? dev.ec / 100 : null);
-
-    const now = Date.now();
-    [['vpd',vpd],['temp',temp],['hum',hum],['wtemp',wtemp]].forEach(([k,v]) => {
-      if (v != null && !isNaN(v)) {
-        hist[k].push({ t: now, v });
-        if (hist[k].length > 300) hist[k].shift();
-      }
-    });
-    if (window.App && App.saveHistory) App.saveHistory(JSON.stringify(hist));
-
-    const stVpd = updateMetric('vpd', vpd, 'kPa', 2, 'card-vpd', 'val-vpd', 'rng-vpd', 'spark-vpd');
-    const stTemp = updateMetric('temp', temp, '°C', 1, 'card-temp', 'val-temp', 'rng-temp', 'spark-temp');
-    const stHum = updateMetric('hum', hum, '%', 0, 'card-hum', 'val-hum', 'rng-hum', 'spark-hum');
-    const stWTemp = updateMetric('wtemp', wtemp, '°C', 1, 'card-wtemp', 'val-wtemp', 'rng-wtemp', 'spark-wtemp');
-    updateMetric('ph', ph, '', 2, 'card-res', 'val-ph', 'rng-ph', null);
-    updateMetric('ec', ec, 'mS', 2, 'card-res', 'val-ec', 'rng-ec', null);
-
-    stepArcade([stVpd, stTemp, stHum, stWTemp]);
-
-    const ports = dev.ports || info.ports || [];
-    if (ports.length) {
-      const renderPills = (elId, slice) => {
-        const el = document.getElementById(elId);
-        if (!slice.length) return;
-        el.innerHTML = slice.map(p => {
-          const spd = p.speak || p.curSpeed || 0;
-          const on = spd > 0 || p.portStatus === 1;
-          return `<div class="port-pill ${on ? 'active' : 'inactive'}">${p.portName || 'Port'} ${spd}</div>`;
-        }).join('');
-      };
-      renderPills('pills-vpd', ports.slice(0, 1));
-      renderPills('pills-temp', ports.slice(1, 3));
-      renderPills('pills-hum', ports.slice(3, 5));
-    }
-
-    const ticker = document.getElementById('tickerText');
-    const nextMsg = `ONLINE · VPD ${vpd != null ? vpd.toFixed(2) : '--'} kPa · TEMP ${temp != null ? temp.toFixed(1) : '--'}°C · RH ${hum != null ? hum.toFixed(0) : '--'}% · STREAK ${arcade.streak} HITS`;
-    if (ticker.textContent !== nextMsg) {
-      ticker.style.animationDelay = `-${Date.now() % 18000}ms`;
-      ticker.textContent = nextMsg;
-    }
-  } catch (err) { console.error(err); }
-};
-
-window.failed = function(msg) {
-  document.getElementById('tickerText').textContent = `LINK WARNING: ${msg || 'POLL FAILED'}`;
-};
-
-setInterval(() => {
-  if (!lastPollTs) return;
-  const sec = Math.max(0, Math.floor((Date.now() - lastPollTs) / 1000));
-  document.getElementById('updatedAgo').textContent = `Updated ${sec}s ago`;
-}, 1000);
-
-function openModal() {
-  document.getElementById('syncCtrl').checked = cfg.sync;
-  document.getElementById('sweetPct').value = cfg.sweet.toFixed(2);
-  ['vpd','temp','hum','wtemp','ph','ec'].forEach(k => {
-    const b = getBands(k);
-    const minEl = document.getElementById(`in-${k}-min`);
-    const maxEl = document.getElementById(`in-${k}-max`);
-    minEl.value = b.min; maxEl.value = b.max;
-    minEl.disabled = cfg.sync && ['vpd','temp','hum'].includes(k);
-    maxEl.disabled = cfg.sync && ['vpd','temp','hum'].includes(k);
-  });
-  document.getElementById('targetModal').classList.add('open');
-}
-function closeModal() { document.getElementById('targetModal').classList.remove('open'); }
-function applyPreset(name) {
-  const p = PRESETS[name]; if (!p) return;
-  ['vpd','temp','hum','wtemp','ph','ec'].forEach(k => {
-    document.getElementById(`in-${k}-min`).value = p[k][0];
-    document.getElementById(`in-${k}-max`).value = p[k][1];
-  });
-}
-function saveTargets() {
-  cfg.sync = document.getElementById('syncCtrl').checked;
-  cfg.sweet = parseFloat(document.getElementById('sweetPct').value) || 0.30;
-  ['vpd','temp','hum','wtemp','ph','ec'].forEach(k => {
-    cfg[k] = [
-      parseFloat(document.getElementById(`in-${k}-min`).value),
-      parseFloat(document.getElementById(`in-${k}-max`).value)
-    ];
-  });
-  localStorage.setItem('aci_cfg', JSON.stringify(cfg));
-  closeModal();
-}
-function resetScores() {
-  arcade = { pts:0, best:0, streak:0, grace:0 };
-  localStorage.setItem('aci_arcade', JSON.stringify(arcade));
-  closeModal();
-}
-function doLogout() { if (window.App && App.logout) App.logout(); }
+  var l = document.createElement('link');
+  l.rel = 'stylesheet';
+  l.href = 'https://fonts.' + 'googleapis.' + 'com/css2?family=Orbitron:wght@500;800&display=swap';
+  document.head.appendChild(l);
 </script>
-</body>
-</html>
+<style>
+:root{--ok:#34D399;--warn:#FBBF24;--bad:#FB7185;--dim:#A5B4CB;--pink:#E879F9;--cyan:#22D3EE}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:#06010F;color:#F8FAFC;font-family:Orbitron,sans-serif}
+.floor{position:fixed;left:-30%;right:-30%;bottom:0;height:45%;opacity:.2;transform:perspective(300px) rotateX(55deg);transform-origin:bottom;background:repeating-linear-gradient(90deg,#E879F9 0 2px,transparent 2px 70px),repeating-linear-gradient(0deg,#22D3EE 0 2px,transparent 2px 50px)}
+#app{position:relative;display:flex;flex-direction:column;height:100%;padding:6px 8px;gap:5px}
+#rooms{flex:1;display:flex;gap:8px;min-height:0}
+.room{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;justify-content:space-between;gap:4px;padding:6px 8px;border-radius:16px;border-top:4px solid var(--a)}
+.room.day{background:radial-gradient(circle at 50% 0,#F59E0B38,transparent 70%)}
+.room.night{background:radial-gradient(circle at 80% 0,#6366F155,transparent 70%)}
+.head,.row,footer{display:flex;gap:6px;justify-content:space-between;align-items:center}
+h1{font-size:16px;color:var(--a);text-shadow:0 0 12px var(--a);white-space:nowrap}
+small{font-size:11px;color:var(--dim)}
+.light-cd{font-size:11px;color:#F8FAFC;background:#12062A99;border:1px solid #475569;border-radius:6px;padding:2px 6px;white-space:nowrap}
+.status{flex-shrink:0;border:2px solid currentColor;border-radius:10px;padding:3px 0;font-weight:800;font-size:13px;line-height:1.2;overflow:hidden;white-space:nowrap}
+.ticker{display:inline-block;padding-left:100%;will-change:transform;animation:scroll 16s linear infinite}
+.vpd-wrap{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:2px}
+.vpd{text-align:center;font-size:clamp(54px,16vh,145px);font-weight:800;line-height:.92;letter-spacing:-1px;text-shadow:0 0 28px currentColor;animation:breathe 5s ease-in-out infinite}
+.vpd.alert{animation-duration:1.6s}
+.vpd-spark{width:92%;max-width:380px}
+.vpd-spark svg{height:clamp(14px,2.8vh,28px)}
+.box{flex:1;min-width:0;background:#12062A;border:1.5px solid var(--pink);border-radius:12px;padding:4px 8px;box-shadow:0 0 12px #E879F988}
+.num{font-size:clamp(17px,3vh,22px);font-weight:800}
+svg{display:block;width:100%;height:clamp(14px,3vh,32px);overflow:visible}
+.port{flex:1;text-align:center;border:1px solid #475569;border-radius:10px;padding:3px;font-size:12px;color:var(--dim)}
+.port.on{color:#F8FAFC;border-color:var(--a);box-shadow:0 0 8px var(--a)}
+.fan{display:inline-block;animation:spin linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}@keyframes breathe{50%{opacity:.65}}
+@keyframes scroll{0%{transform:translate3d(0,0,0)}100%{transform:translate3d(-100%,0,0)}}
+@keyframes pop{0%{transform:skewX(-12deg) scale(1)}35%{transform:skewX(-12deg) scale(1.35);box-shadow:0 0 26px var(--cyan)}100%{transform:skewX(-12deg) scale(1)}}
+@keyframes perfect{0%{transform:skewX(-12deg) scale(1)}35%{transform:skewX(-12deg) scale(1.5);box-shadow:0 0 34px #FACC15}100%{transform:skewX(-12deg) scale(1)}}
+@keyframes shake{0%,100%{transform:skewX(-12deg) translateX(0)}25%{transform:skewX(-12deg) translateX(-5px)}75%{transform:skewX(-12deg) translateX(5px)}}
+.combo{display:inline-flex;align-items:baseline;gap:5px;padding:2px 8px;border:1.5px solid var(--cyan);border-radius:7px;background:linear-gradient(90deg,#1E1B4B,#3B0764);box-shadow:0 0 10px var(--cyan);transform:skewX(-12deg);font-weight:800;white-space:nowrap}
+.combo.pop{animation:pop .85s cubic-bezier(.22,1,.36,1)}
+.combo.perfect{border-color:#FACC15;box-shadow:0 0 16px #FACC15;animation:perfect .95s cubic-bezier(.22,1,.36,1)}
+.combo.hold{border-color:var(--warn);box-shadow:0 0 10px var(--warn);color:var(--warn)}
+.combo.break{border-color:var(--bad);box-shadow:0 0 12px var(--bad);color:var(--bad);animation:shake .4s ease-in-out}
+.combo .pts{font-size:12px;color:#FACC15;text-shadow:0 0 8px #F59E0B}
+.combo .mult{font-size:10px;color:var(--cyan)}
+.combo .rank{font-size:10px;letter-spacing:.4px;text-transform:uppercase;color:#F8FAFC}
+.combo.perfect .rank{color:#FACC15}
+#water-wrap{flex-shrink:0;display:flex;flex-direction:column;gap:3px}
+#water-head{display:flex;justify-content:space-between;align-items:center;padding:0 4px}
+footer{flex-shrink:0;font-size:13px}footer button{font-size:13px;padding:5px 10px}
+button,input,select{font:inherit;color:#F8FAFC;background:#12062A;border:1px solid var(--pink);border-radius:8px;padding:8px}
+.panel{display:none;position:fixed;inset:0;background:#06010FF8;overflow:auto;padding:16px;text-align:center;z-index:2}
+.t-card{max-width:680px;margin:12px auto;padding:14px;background:#12062A;border:1.5px solid var(--pink);border-radius:14px;text-align:left}
+.t-top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}
+.t-presets{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.t-presets button{font-size:11px;padding:5px 9px;border-color:var(--cyan)}
+.t-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:8px;margin-bottom:10px}
+.t-cell{background:#090218;border:1px solid #334155;border-radius:10px;padding:8px}
+.t-cell label{display:block;font-size:11px;color:var(--dim);margin-bottom:4px}
+.t-pair{display:flex;align-items:center;gap:6px}
+.t-pair input{width:100%;min-width:0;padding:6px;text-align:center;font-size:14px}
+.t-pair input:disabled{opacity:.38;border-color:var(--cyan);color:var(--cyan);cursor:not-allowed}
+.t-bar{position:sticky;bottom:0;background:#06010FEE;padding:12px;display:flex;flex-wrap:wrap;justify-content:center;gap:10px;border-top:1px solid #334155}
+</style></head><body><div class="floor"></div>
+<div id="app"><div id="rooms"></div><div id="water-wrap"></div>
+<footer><button onclick="openTargets()">Targets</button><span id="clock"></span><span id="link">Connecting…</span></footer></div>
+<div class="panel" id="login"><h1 style="--a:#E879F9">Sign in to AC Infinity</h1><p><input id="email" type="email" placeholder="Email"><input id="pass" type="password" placeholder="Password"><button onclick="signIn()">Sign in</button></p><p id="msg"></p></div>
+<div class="panel" id="targets"></div>
+<script>
+var $=function(i){return document.getElementById(i)};
+function load(k,d){try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}}
+function save(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+function loadHist(){try{if(window.App&&App.loadHistory){var s=App.loadHistory();if(s&&s!=='{}')return JSON.parse(s)}}catch(e){}return load('history',{})}
+function saveHist(h){var s=JSON.stringify(h);try{if(window.App&&App.saveHistory)App.saveHistory(s)}catch(e){}save('history',h)}
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return '&#'+c.charCodeAt(0)+';'})}
+var DEF={day:{t:[20,28],h:[40,65],v:[1,1.5]},night:{t:[16,22],h:[45,65],v:[.8,1.2]},water:{ph:[5.5,6.5],ec:[.8,2.4],wt:[18,24]}};
+var VEG={day:{t:[22,30],h:[55,78],v:[.8,1.2]},night:{t:[18,24],h:[55,75],v:[.6,1]},water:DEF.water};
+var STAGES={
+  Clone:{day:{t:[24,28],h:[70,82],v:[.5,0.8]},night:{t:[21,25],h:[70,80],v:[.4,0.7]}},
+  Veg:{day:{t:[23,29],h:[58,74],v:[.8,1.15]},night:{t:[19,24],h:[58,72],v:[.65,0.95]}},
+  'Early Flower':{day:{t:[22,27],h:[48,62],v:[1.0,1.35]},night:{t:[18,22],h:[48,60],v:[.85,1.15]}},
+  'Late Flower':{day:{t:[20,26],h:[40,52],v:[1.2,1.55]},night:{t:[16,21],h:[42,54],v:[1.0,1.3]}}
+};
+var targets=load('targets',{}),hist=loadHist(),combos=load('combos',{}),sweetPct=load('sweetPct',0.30),since={},last=0,err='',devices=[];
+var NAMES={t:'Temp',h:'Humidity',v:'VPD',ph:'pH',ec:'EC',wt:'Water temp'},UNIT={t:'°C',h:'%',v:' kPa',ph:'',ec:'',wt:'°C'},EDGE={t:1,h:3,v:.1,ph:.15,ec:.15,wt:1},DP={t:1,h:0,v:2,ph:1,ec:2,wt:1};
+function cfg(id,veg){if(!targets[id]){targets[id]=JSON.parse(JSON.stringify(veg?VEG:DEF));targets[id].sync=true}return targets[id]}
+function activeRange(d,i,period){var c=cfg(d.id,i>0),base=JSON.parse(JSON.stringify(c[period]));if(c.sync!==false&&d.autoTargets&&period!=='water'){['t','h','v'].forEach(function(k){var a=d.autoTargets[k];if(!a)return;var lo=a.lo!=null?a.lo:base[k][0],hi=a.hi!=null?a.hi:base[k][1];if(hi>lo)base[k]=[lo,hi]})}return base}
+function level(k,x,r){if(x==null)return 0;return x<r[0]||x>r[1]?2:(x<r[0]+EDGE[k]||x>r[1]-EDGE[k]?1:0)}
+function sweetBand(r){var mid=(r[0]+r[1])/2,half=(r[1]-r[0])*(sweetPct/2);return [mid-half,mid+half]}
+function isBullseye(x,r){if(x==null)return true;var b=sweetBand(r);return x>=b[0]&&x<=b[1]}
+function colour(x,l){return x==null?'var(--dim)':['var(--ok)','var(--warn)','var(--bad)'][l]}
+function fmt(k,x){return x==null?'--':x.toFixed(DP[k])+UNIT[k]}
+function fmtPts(n){return n>=1e6?(n/1e6).toFixed(1)+'M':n>=1e4?(n/1e3).toFixed(1)+'K':String(n)}
+function mergeCloudHist(d){if(!d.hist)return;var n=Date.now(),cut=n-18e6;Object.keys(d.hist).forEach(function(k){var inc=d.hist[k];if(!inc||!inc.length)return;var key=d.id+k,cur=hist[key]||[],all=cur.concat(inc).filter(function(p){return p[0]>=cut&&p[0]<=n+6e4}).sort(function(a,b){return a[0]-b[0]});var out=[];all.forEach(function(p){if(!out.length||p[0]-out[out.length-1][0]>=55e3)out.push(p)});hist[key]=out})}
+function record(id,k,x){var a=hist[id+k]||(hist[id+k]=[]),n=Date.now();while(a.length&&n-a[0][0]>18e6)a.shift();var gap=a.length<10?9e3:55e3;if(x!=null&&(!a.length||n-a[a.length-1][0]>=gap))a.push([n,x])}
+function trendArrow(id,k,x){var a=hist[id+k]||[];if(x==null||a.length<2)return '';var cut=Date.now()-3e5,ref=a[0][1];for(var i=a.length-1;i>=0;i--){if(a[i][0]<=cut){ref=a[i][1];break}}var diff=x-ref,thr=k==='v'?0.03:0.3;return diff>thr?' ↗':diff<-thr?' ↘':' →'}
+function spark(id,k,r,c,hideLabel){var a=hist[id+k]||[];if(a.length<2)return hideLabel?'':'<svg></svg><small>Collecting 5h trend</small>';
+var ys=a.map(function(p){return p[1]}).concat(r),lo=Math.min.apply(0,ys),hi=Math.max.apply(0,ys),t0=a[0][0],t1=a[a.length-1][0],span=Math.max(1,t1-t0),sb=sweetBand(r);
+var xOf=function(t){return Math.max(0,Math.min(200,(t-t0)/span*200))};
+var yOf=function(v){return 37-(v-lo)/(hi-lo||1)*34};
+var segs=[[]],lastPt=null;a.forEach(function(p,idx){if(idx>0&&p[0]-a[idx-1][0]>42e4)segs.push([]);var pt=[xOf(p[0]).toFixed(1),yOf(p[1]).toFixed(1)];segs[segs.length-1].push(pt);lastPt=pt});
+var lines=segs.map(function(s,idx){var pts=s.map(function(p){return p[0]+','+p[1]}).join(' ');var area=s.length>1?'<polygon fill="'+c+'" fill-opacity="0.14" points="'+s[0][0]+',39 '+pts+' '+s[s.length-1][0]+',39"/>':'';var dash=idx>0?'<line x1="'+segs[idx-1][segs[idx-1].length-1][0]+'" y1="'+segs[idx-1][segs[idx-1].length-1][1]+'" x2="'+s[0][0]+'" y2="'+s[0][1]+'" stroke="'+c+'" stroke-opacity="0.4" stroke-width="1.5" stroke-dasharray="3,3"/>':'';return dash+area+'<polyline fill="none" stroke="'+c+'" stroke-width="2" style="stroke:'+c+';filter:drop-shadow(0 0 3px '+c+')" points="'+pts+'"/>'}).join('');
+var dot=lastPt?'<circle cx="'+lastPt[0]+'" cy="'+lastPt[1]+'" r="3" fill="#F8FAFC" stroke="'+c+'" stroke-width="2"/>':'';
+var svg='<svg viewBox="0 0 200 40" preserveAspectRatio="none"><rect width="200" y="'+yOf(r[1])+'" height="'+Math.max(1,yOf(r[0])-yOf(r[1]))+'" fill="#1E3A34"/><rect width="200" y="'+yOf(sb[1])+'" height="'+Math.max(1,yOf(sb[0])-yOf(sb[1]))+'" fill="#FACC1533"/>'+lines+dot+'</svg>';
+return hideLabel?svg:svg+'<small>'+r[0]+'–'+r[1]+' · ★'+sb[0].toFixed(DP[k])+'–'+sb[1].toFixed(DP[k])+'</small>'}
+function box(id,k,x,r){var c=colour(x,level(k,x,r));return '<div class="box"><small>'+NAMES[k]+'</small><div class="num" style="color:'+c+'">'+fmt(k,x)+'</div>'+spark(id,k,r,c,false)+'</div>'}
+function isDay(d){if(d.lightOn<0)return true;var n=new Date(),m=n.getHours()*60+n.getMinutes(),a=d.lightOn,b=d.lightOff;return a<b?m>=a&&m<b:m>=a||m<b}
+function until(d,short){if(d.lightOn<0)return '';var n=new Date(),day=isDay(d),x=((day?d.lightOff:d.lightOn)-n.getHours()*60-n.getMinutes()+1440)%1440,t=Math.floor(x/60)+':'+('0'+x%60).slice(-2);return short?(day?'☀ ':'☾ ')+t:(day?'☀ Lights off in ':'☾ Lights on in ')+t}
+function status(d,r,perf,synced){var worst=0,alerts=[],missing=false;['t','h','v'].forEach(function(k){var x=d[k],l=level(k,x,r[k]),key=d.id+k;if(x==null){missing=true;delete since[key];return}
+if(l<2)delete since[key];else if(!since[key])since[key]=Date.now();
+if(l>0){if(l>worst)worst=l;var dir=x<(r[k][0]+r[k][1])/2;alerts.push((dir?'▼ ':'▲ ')+NAMES[k]+(l==2?(dir?' LOW FOR ':' HIGH FOR ')+Math.floor((Date.now()-since[key])/6e4)+' MIN':(dir?' GETTING LOW':' GETTING HIGH')))}});
+var msgs=[];if(alerts.length)msgs.push(alerts.join(' · '));else if(missing)msgs.push('SOME READINGS MISSING');else msgs.push(perf?'★ ALL SWEET SPOT LOCKED':'✓ ALL TARGETS IN RANGE');
+var day=isDay(d),u=until(d,false);msgs.push((synced?'🎛 CTRL SYNC':'✎ MANUAL')+' · '+(day?'☀ DAY':'☾ NIGHT')+(u?' · '+u.toUpperCase():''));
+var c=combos['r_'+d.id]||{hits:0,score:0,best:0},onPorts=d.ports.filter(function(p){return p.on}).length;
+if(worst===0&&!perf){var off=['v','t','h'].map(function(k){if(d[k]==null||isBullseye(d[k],r[k]))return null;var mid=(r[k][0]+r[k][1])/2,df=mid-d[k];return NAMES[k]+' '+(df>0?'+':'')+df.toFixed(DP[k])+UNIT[k]}).filter(Boolean);if(off.length)msgs.push('⚡ BULLSEYE HINT: '+off[0].toUpperCase())}
+msgs.push('⚙ '+onPorts+'/'+d.ports.length+' PORTS · HIGH SCORE: '+fmtPts(c.best||0));
+return [msgs.join('  ///  '),colour(0,worst),worst]}
+function evalGroup(d,r,keys){var worst=0,basePts=0,active=0,allBull=true;keys.forEach(function(k){var x=d[k];if(x==null)return;active++;var l=level(k,x,r[k]);worst=Math.max(worst,l);if(l===0){var bull=isBullseye(x,r[k]);basePts+=(bull?25:10);if(!bull)allBull=false}else{allBull=false}});return {worst:worst,basePts:basePts,perf:active>0&&worst===0&&allBull}}
+function comboBadge(key,ev){var c=combos[key]||(combos[key]={hits:0,score:0,best:0,grace:0}),anim='',rank='DIALED IN!';if(ev.worst===0){c.grace=0;c.hits++;var mult=c.hits>=8640?5:c.hits>=2160?4:c.hits>=360?3:c.hits>=60?2:1;c.score+=(ev.basePts*mult);if(c.score>c.best)c.best=c.score;anim=(ev.perf?'perfect':'pop');rank=ev.perf?'PERFECT!!':mult===5?'MASTER!!':mult===4?'MONSTER!':mult===3?'ULTRA!':mult===2?'SUPERB!':'+'+(ev.basePts*mult)}else if(ev.worst===1){c.grace=0;anim='hold';rank='EDGE HOLD!'}else{c.grace=(c.grace||0)+1;if(c.grace<=3&&c.hits>0){anim='hold';rank='DANGER! ('+(4-c.grace)+')'}else{if(c.hits>0)anim='break';c.hits=0;c.score=0;rank='COMBO BREAK!'}}var mult=c.hits>=8640?5:c.hits>=2160?4:c.hits>=360?3:c.hits>=60?2:1;return '<div class="combo" data-anim="'+anim+'" title="'+c.hits+' hits · Best: '+fmtPts(c.best)+'"><span class="pts">'+fmtPts(c.score)+' PTS</span><span class="mult">x'+mult+'</span><span class="rank">'+rank+'</span></div>'}
+function pulseCombos(){setTimeout(function(){Array.prototype.forEach.call(document.querySelectorAll('.combo[data-anim]'),function(el){var a=el.getAttribute('data-anim');if(a)el.classList.add(a)})},60)}
+function room(d,i){var day=isDay(d),period=day?'day':'night',r=activeRange(d,i,period),c=cfg(d.id,i>0),a=['#C084FC','#38BDF8','#F472B6'][i%3];
+mergeCloudHist(d);['t','h','v'].forEach(function(k){record(d.id,k,d[k])});
+var synced=c.sync!==false&&d.autoTargets&&(d.autoTargets.t||d.autoTargets.h||d.autoTargets.v),ev=evalGroup(d,r,['t','h','v']),s=status(d,r,ev.perf,synced),vc=colour(d.v,level('v',d.v,r.v)),vsb=sweetBand(r.v),delay=-(Date.now()%16000),lcd=until(d,true);
+return '<section class="room '+(day?'day':'night')+'" style="--a:'+a+'"><div class="head"><h1>'+esc(d.name)+'</h1>'+(lcd?'<span class="light-cd" title="'+esc(until(d,false))+'">'+lcd+'</span>':'')+comboBadge('r_'+d.id,ev)+'</div><div class="status" style="color:'+s[1]+'"><span class="ticker" style="animation-delay:'+delay+'ms">'+s[0]+'</span></div><div class="vpd-wrap"><div class="vpd'+(s[2]?' alert':'')+'" style="color:'+vc+'">'+fmt('v',d.v).replace(' kPa','')+'</div><div class="vpd-spark">'+spark(d.id,'v',r.v,vc,true)+'</div><small>VPD · '+r.v[0]+'–'+r.v[1]+' · ★'+vsb[0].toFixed(2)+'–'+vsb[1].toFixed(2)+trendArrow(d.id,'v',d.v)+'</small></div><div class="row">'+box(d.id,'t',d.t,r.t)+box(d.id,'h',d.h,r.h)+'</div><div class="row">'+d.ports.map(function(p){var f=/fan/i.test(p.name)&&p.on,spd=parseFloat(p.value)||5;return '<div class="port'+(p.on?' on':'')+'">'+(f?'<span class="fan" style="animation-duration:'+Math.max(.4,2.5-spd*.2)+'s">✣</span> ':'')+esc(p.name)+' '+esc(p.value)+'</div>'}).join('')+'</div></section>'}
+function draw(){$('rooms').innerHTML=devices.map(room).join('');
+var wd=devices.filter(function(d){return d.ph!=null||d.ec!=null||d.wt!=null});
+if(wd.length){var wev={worst:0,basePts:0,perf:true},wAct=0;wd.forEach(function(d){var e=evalGroup(d,cfg(d.id).water,['ph','ec','wt']);if(e.basePts>0||e.worst>0)wAct++;wev.worst=Math.max(wev.worst,e.worst);wev.basePts+=e.basePts;if(!e.perf)wev.perf=false});wev.perf=wAct>0&&wev.worst===0&&wev.perf;
+$('water-wrap').innerHTML='<div id="water-head"><small style="color:var(--cyan);font-weight:800">RESERVOIR</small>'+comboBadge('water',wev)+'</div><div id="water" class="row">'+wd.map(function(d){var r=cfg(d.id).water;return ['ph','ec','wt'].map(function(k){record(d.id,k,d[k]);return box(d.id,k,d[k],r[k])}).join('')}).join('')+'</div>'}else{$('water-wrap').innerHTML=''}
+pulseCombos();save('combos',combos);saveHist(hist)}
+function render(list){devices=list;last=Date.now();err='';hideLogin();draw()}
+function failed(m){err=m;$('link').title=m;$('link').style.color='var(--bad)';if(!last)$('link').textContent='● '+m}
+function tick(){var n=new Date();$('clock').textContent=('0'+n.getHours()).slice(-2)+':'+('0'+n.getMinutes()).slice(-2);if(!last)return;var age=Math.round((Date.now()-last)/1000),old=age>30;$('link').textContent=(err?'● Offline · ':'● ')+'Updated '+age+' s ago';$('link').style.color=(old||err)?'var(--bad)':'var(--ok)';$('rooms').style.opacity=$('water-wrap').style.opacity=old?.4:1}
+setInterval(tick,1000);
+function showLogin(m){$('login').style.display='block';$('msg').textContent=m}
+function hideLogin(){$('login').style.display='none'}
+function signIn(){$('msg').textContent='Signing in…';App.login($('email').value,$('pass').value);$('pass').value=''}
+function refreshLocks(){Array.prototype.forEach.call(document.querySelectorAll('[data-sync]'),function(chk){var id=chk.getAttribute('data-sync'),on=chk.checked;Array.prototype.forEach.call(document.querySelectorAll('[data-k^="'+id+'|"]'),function(inp){var cv=inp.getAttribute('data-ctrl');if(cv!==null&&cv!==''){inp.disabled=on;inp.value=on?cv:inp.getAttribute('data-man')}})})}
+function applyStage(id,st){var s=STAGES[st];if(!s)return;['day','night'].forEach(function(g){['t','h','v'].forEach(function(k){[0,1].forEach(function(j){var inp=document.querySelector('[data-k="'+id+'|'+g+'|'+k+'|'+j+'"]');if(inp){inp.setAttribute('data-man',s[g][k][j]);if(!inp.disabled)inp.value=s[g][k][j]}})})})}
+function openTargets(){var p=$('targets');p.innerHTML='<div class="t-card"><div class="t-top"><strong>Sweet Spot Bullseye Width</strong><select id="sweetSel"><option value="0.2">20% (Sniper)</option><option value="0.3">30% (Default)</option><option value="0.4">40% (Relaxed)</option><option value="0.5">50% (Wide)</option></select></div></div>';$('sweetSel').value=String(sweetPct);
+devices.forEach(function(d,i){var c=cfg(d.id,i>0),card=document.createElement('div');card.className='t-card';var top=document.createElement('div');top.className='t-top';var h=document.createElement('h1');h.style.setProperty('--a','#E879F9');h.textContent=d.name;top.appendChild(h);var lbl=document.createElement('label');lbl.style.fontSize='13px';var chk=document.createElement('input');chk.type='checkbox';chk.checked=c.sync!==false;chk.dataset.sync=d.id;chk.onchange=refreshLocks;lbl.appendChild(chk);lbl.append(' Sync from controller');top.appendChild(lbl);card.appendChild(top);
+var pre=document.createElement('div');pre.className='t-presets';Object.keys(STAGES).forEach(function(st){var b=document.createElement('button');b.textContent=st;b.onclick=function(){applyStage(d.id,st)};pre.appendChild(b)});card.appendChild(pre);
+var grid=document.createElement('div');grid.className='t-grid';['day','night','water'].forEach(function(g){if(g=='water'&&d.ph==null&&d.ec==null&&d.wt==null)return;var cell=document.createElement('div');cell.className='t-cell';var t=document.createElement('label');t.textContent=g.toUpperCase();cell.appendChild(t);Object.keys(c[g]).forEach(function(k){var sub=document.createElement('small');sub.textContent=NAMES[k];cell.appendChild(sub);var pair=document.createElement('div');pair.className='t-pair';[0,1].forEach(function(j){var inp=document.createElement('input');inp.type='number';inp.step='0.1';inp.dataset.k=d.id+'|'+g+'|'+k+'|'+j;inp.setAttribute('data-man',c[g][k][j]);var at=g!=='water'&&d.autoTargets&&d.autoTargets[k];var cv=at?(j===0?at.lo:at.hi):null;if(cv!=null)inp.setAttribute('data-ctrl',cv);inp.value=c[g][k][j];pair.appendChild(inp)});cell.appendChild(pair)});grid.appendChild(cell)});card.appendChild(grid);p.appendChild(card)});
+var bar=document.createElement('div');bar.className='t-bar';[['Save',saveTargets],['Cancel',closeTargets],['Reset Scores',function(){combos={};save('combos',combos);closeTargets();draw()}],['Sign out',function(){closeTargets();App.logout()}]].forEach(function(b){var btn=document.createElement('button');btn.textContent=b[0];btn.onclick=b[1];bar.appendChild(btn)});p.appendChild(bar);refreshLocks();p.style.display='block'}
+function closeTargets(){$('targets').style.display='none'}
+function saveTargets(){var sel=$('sweetSel');if(sel){sweetPct=parseFloat(sel.value)||0.3;save('sweetPct',sweetPct)}Array.prototype.forEach.call(document.querySelectorAll('[data-sync]'),function(e){cfg(e.getAttribute('data-sync')).sync=e.checked});Array.prototype.forEach.call(document.querySelectorAll('[data-k]'),function(e){var q=e.getAttribute('data-k').split('|'),v=parseFloat(e.getAttribute('data-man'));if(!e.disabled)v=parseFloat(e.value);if(!isNaN(v)){var r=cfg(q[0]),g=r[q[1]],a=g[q[2]];a[Number(q[3])]=v}});save('targets',targets);closeTargets();draw()}
+</script></body></html>
