@@ -66,6 +66,7 @@ button,input,select{font:inherit;color:#F8FAFC;background:#12062A;border:1px sol
 <footer><button onclick="openTargets()">Targets</button><span id="clock"></span><span id="link">Connecting…</span></footer></div>
 <div class="panel" id="login"><h1 style="--a:#E879F9">Sign in to AC Infinity</h1><p><input id="email" type="email" placeholder="Email"><input id="pass" type="password" placeholder="Password"><button onclick="signIn()">Sign in</button></p><p id="msg"></p></div>
 <div class="panel" id="targets"></div>
+
 <script>
 var $=function(i){return document.getElementById(i)};
 function load(k,d){try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}}
@@ -106,6 +107,7 @@ return hideLabel?svg:svg+'<small>'+r[0]+'–'+r[1]+' · ★'+sb[0].toFixed(DP[k]
 function box(id,k,x,r){var c=colour(x,level(k,x,r));return '<div class="box"><small>'+NAMES[k]+'</small><div class="num" style="color:'+c+'">'+fmt(k,x)+'</div>'+spark(id,k,r,c,false)+'</div>'}
 function isDay(d){if(d.lightOn<0)return true;var n=new Date(),m=n.getHours()*60+n.getMinutes(),a=d.lightOn,b=d.lightOff;return a<b?m>=a&&m<b:m>=a||m<b}
 function until(d){if(d.lightOn<0)return '';var n=new Date(),day=isDay(d),x=((day?d.lightOff:d.lightOn)-n.getHours()*60-n.getMinutes()+1440)%1440;return (day?'☀ Lights off in ':'☾ Lights on in ')+Math.floor(x/60)+':'+('0'+x%60).slice(-2)}
+
 function status(d,r,perf,synced){var worst=0,alerts=[],missing=false;['t','h','v'].forEach(function(k){var x=d[k],l=level(k,x,r[k]),key=d.id+k;if(x==null){missing=true;delete since[key];return}
 if(l<2)delete since[key];else if(!since[key])since[key]=Date.now();
 if(l>0){if(l>worst)worst=l;var dir=x<(r[k][0]+r[k][1])/2;alerts.push((dir?'▼ ':'▲ ')+NAMES[k]+(l==2?(dir?' LOW FOR ':' HIGH FOR ')+Math.floor((Date.now()-since[key])/6e4)+' MIN':(dir?' GETTING LOW':' GETTING HIGH')))}});
@@ -143,3 +145,4 @@ var grid=document.createElement('div');grid.className='t-grid';['day','night','w
 var bar=document.createElement('div');bar.className='t-bar';[['Save',saveTargets],['Cancel',closeTargets],['Reset Scores',function(){combos={};save('combos',combos);closeTargets();draw()}],['Sign out',function(){closeTargets();App.logout()}]].forEach(function(b){var btn=document.createElement('button');btn.textContent=b[0];btn.onclick=b[1];bar.appendChild(btn)});p.appendChild(bar);refreshLocks();p.style.display='block'}
 function closeTargets(){$('targets').style.display='none'}
 function saveTargets(){var sel=$('sweetSel');if(sel){sweetPct=parseFloat(sel.value)||0.3;save('sweetPct',sweetPct)}Array.prototype.forEach.call(document.querySelectorAll('[data-sync]'),function(e){cfg(e.getAttribute('data-sync')).sync=e.checked});Array.prototype.forEach.call(document.querySelectorAll('[data-k]'),function(e){var q=e.getAttribute('data-k').split('|'),v=parseFloat(e.getAttribute('data-man'));if(!e.disabled)v=parseFloat(e.value);if(!isNaN(v)){var obj=cfg(q[0])[q[1]][q[2]];obj[Number(q[3])]=v}});save('targets',targets);closeTargets();draw()}
+</script></body></html>
