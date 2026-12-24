@@ -1,0 +1,33 @@
+name: Update HUD Layout
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply stepped boxes and oversized readouts
+        run: |
+          python3 -c '
+          p = "app/src/main/assets/index.html"
+          s = open(p).read()
+          s = s.replace("\nt-top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px", "")
+          css = """.vpd{font-size:clamp(68px,21vh,190px)!important;line-height:.86!important}
+          .num{font-size:clamp(28px,5.8vh,52px)!important;line-height:.96!important}
+          .box{position:relative!important;clip-path:polygon(0 0,64% 0,64% 26%,100% 26%,100% 100%,0 100%);filter:drop-shadow(0 0 6px #E879F9)}
+          #water-wrap{position:relative!important}
+          #water-head{position:absolute!important;top:-2px;right:6px;z-index:3}
+          </style>"""
+          if ".clip-path" not in s and "clip-path:polygon" not in s:
+              s = s.replace("</style>", css, 1)
+          open(p, "w").write(s)
+          '
+      - name: Commit change
+        run: |
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add app/src/main/assets/index.html
+          git diff --staged --quiet || git commit -m "Maximize VPD & readout numbers with stepped boxes"
+          git push
