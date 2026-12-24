@@ -49,14 +49,23 @@ svg{display:block;width:100%;height:clamp(16px,3.5vh,38px)}
 #water-head{display:flex;justify-content:space-between;align-items:center;padding:0 4px}
 footer{flex-shrink:0;font-size:14px}footer button{font-size:14px;padding:6px 10px}
 button,input,select{font:inherit;color:#F8FAFC;background:#12062A;border:1px solid var(--pink);border-radius:8px;padding:8px}
-.panel{display:none;position:fixed;inset:0;background:#06010FF5;overflow:auto;padding:20px;text-align:center;z-index:2}
-.panel input{margin:4px}#targets input{width:70px}
+.panel{display:none;position:fixed;inset:0;background:#06010FF8;overflow:auto;padding:16px;text-align:center;z-index:2}
+.t-card{max-width:680px;margin:12px auto;padding:14px;background:#12062A;border:1.5px solid var(--pink);border-radius:14px;text-align:left}
+.t-top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}
+.t-presets{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.t-presets button{font-size:11px;padding:5px 9px;border-color:var(--cyan)}
+.t-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:8px;margin-bottom:10px}
+.t-cell{background:#090218;border:1px solid #334155;border-radius:10px;padding:8px}
+.t-cell label{display:block;font-size:11px;color:var(--dim);margin-bottom:4px}
+.t-pair{display:flex;align-items:center;gap:6px}
+.t-pair input{width:100%;min-width:0;padding:6px;text-align:center;font-size:14px}
+.t-pair input:disabled{opacity:.38;border-color:var(--cyan);color:var(--cyan);cursor:not-allowed}
+.t-bar{position:sticky;bottom:0;background:#06010FEE;padding:12px;display:flex;flex-wrap:wrap;justify-content:center;gap:10px;border-top:1px solid #334155}
 </style></head><body><div class="floor"></div>
 <div id="app"><div id="rooms"></div><div id="water-wrap"></div>
 <footer><button onclick="openTargets()">Targets</button><span id="clock"></span><span id="link">Connecting…</span></footer></div>
 <div class="panel" id="login"><h1 style="--a:#E879F9">Sign in to AC Infinity</h1><p><input id="email" type="email" placeholder="Email"><input id="pass" type="password" placeholder="Password"><button onclick="signIn()">Sign in</button></p><p id="msg"></p></div>
 <div class="panel" id="targets"></div>
-
 <script>
 var $=function(i){return document.getElementById(i)};
 function load(k,d){try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}}
@@ -64,6 +73,12 @@ function save(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return '&#'+c.charCodeAt(0)+';'})}
 var DEF={day:{t:[20,28],h:[40,65],v:[1,1.5]},night:{t:[16,22],h:[45,65],v:[.8,1.2]},water:{ph:[5.5,6.5],ec:[.8,2.4],wt:[18,24]}};
 var VEG={day:{t:[22,30],h:[55,78],v:[.8,1.2]},night:{t:[18,24],h:[55,75],v:[.6,1]},water:DEF.water};
+var STAGES={
+  Clone:{day:{t:[24,28],h:[70,82],v:[.5,0.8]},night:{t:[21,25],h:[70,80],v:[.4,0.7]}},
+  Veg:{day:{t:[23,29],h:[58,74],v:[.8,1.15]},night:{t:[19,24],h:[58,72],v:[.65,0.95]}},
+  'Early Flower':{day:{t:[22,27],h:[48,62],v:[1.0,1.35]},night:{t:[18,22],h:[48,60],v:[.85,1.15]}},
+  'Late Flower':{day:{t:[20,26],h:[40,52],v:[1.2,1.55]},night:{t:[16,21],h:[42,54],v:[1.0,1.3]}}
+};
 var targets=load('targets',{}),hist=load('history',{}),combos=load('combos',{}),sweetPct=load('sweetPct',0.30),since={},last=0,err='',devices=[];
 var NAMES={t:'Temp',h:'Humidity',v:'VPD',ph:'pH',ec:'EC',wt:'Water temp'},UNIT={t:'°C',h:'%',v:' kPa',ph:'',ec:'',wt:'°C'},EDGE={t:1,h:3,v:.1,ph:.15,ec:.15,wt:1},DP={t:1,h:0,v:2,ph:1,ec:2,wt:1};
 function cfg(id,veg){if(!targets[id]){targets[id]=JSON.parse(JSON.stringify(veg?VEG:DEF));targets[id].sync=true}return targets[id]}
@@ -85,7 +100,6 @@ return hideLabel?svg:svg+'<small>Target '+r[0]+'–'+r[1]+' (Sweet '+sb[0].toFix
 function box(id,k,x,r){var c=colour(x,level(k,x,r));return '<div class="box"><small>'+NAMES[k]+'</small><div class="num" style="color:'+c+'">'+fmt(k,x)+'</div>'+spark(id,k,r,c,false)+'</div>'}
 function isDay(d){if(d.lightOn<0)return true;var n=new Date(),m=n.getHours()*60+n.getMinutes(),a=d.lightOn,b=d.lightOff;return a<b?m>=a&&m<b:m>=a||m<b}
 function until(d){if(d.lightOn<0)return '';var n=new Date(),day=isDay(d),x=((day?d.lightOff:d.lightOn)-n.getHours()*60-n.getMinutes()+1440)%1440;return (day?'☀ Lights off in ':'☾ Lights on in ')+Math.floor(x/60)+':'+('0'+x%60).slice(-2)}
-
 function status(d,r,perf,synced){var worst=0,alerts=[],missing=false;['t','h','v'].forEach(function(k){var x=d[k],l=level(k,x,r[k]),key=d.id+k;if(x==null){missing=true;delete since[key];return}
 if(l<2)delete since[key];else if(!since[key])since[key]=Date.now();
 if(l>0){if(l>worst)worst=l;var dir=x<(r[k][0]+r[k][1])/2;alerts.push((dir?'▼ ':'▲ ')+NAMES[k]+(l==2?(dir?' LOW FOR ':' HIGH FOR ')+Math.floor((Date.now()-since[key])/6e4)+' MIN':(dir?' GETTING LOW':' GETTING HIGH')))}});
@@ -114,8 +128,12 @@ setInterval(tick,1000);
 function showLogin(m){$('login').style.display='block';$('msg').textContent=m}
 function hideLogin(){$('login').style.display='none'}
 function signIn(){$('msg').textContent='Signing in…';App.login($('email').value,$('pass').value);$('pass').value=''}
-function openTargets(){var p=$('targets');p.innerHTML='';var sw=document.createElement('p');sw.append('Sweet Spot Width: ');var sel=document.createElement('select');sel.id='sweetSel';[[0.2,'20% (Sniper)'],[0.3,'30% (Default)'],[0.4,'40% (Relaxed)'],[0.5,'50% (Wide)']].forEach(function(o){var opt=document.createElement('option');opt.value=o[0];opt.textContent=o[1];if(Math.abs(sweetPct-o[0])<0.01)opt.selected=true;sel.appendChild(opt)});sw.appendChild(sel);p.appendChild(sw);devices.forEach(function(d,i){var c=cfg(d.id,i>0),h=document.createElement('h1');h.style.setProperty('--a','#E879F9');h.textContent=d.name;p.appendChild(h);var sp=document.createElement('p');var chk=document.createElement('input');chk.type='checkbox';chk.checked=c.sync!==false;chk.dataset.sync=d.id;sp.appendChild(chk);sp.append(' Sync ranges from controller');p.appendChild(sp);['day','night','water'].forEach(function(g){if(g=='water'&&d.ph==null&&d.ec==null&&d.wt==null)return;var row=document.createElement('p');row.append(g+': ');Object.keys(c[g]).forEach(function(k){row.append(NAMES[k]);[0,1].forEach(function(j){var inp=document.createElement('input');inp.type='number';inp.step='0.1';inp.dataset.k=d.id+'|'+g+'|'+k+'|'+j;inp.value=c[g][k][j];row.appendChild(inp)});row.append(' ')});p.appendChild(row)})});[['Save',saveTargets],['Cancel',closeTargets],['Sign out',function(){closeTargets();App.logout()}]].forEach(function(b){var btn=document.createElement('button');btn.textContent=b[0];btn.onclick=b[1];p.appendChild(btn);p.append(' ')});p.style.display='block'}
+function refreshLocks(){Array.prototype.forEach.call(document.querySelectorAll('[data-sync]'),function(chk){var id=chk.getAttribute('data-sync'),on=chk.checked;Array.prototype.forEach.call(document.querySelectorAll('[data-k^="'+id+'|"]'),function(inp){var cv=inp.getAttribute('data-ctrl');if(cv!==null&&cv!==''){inp.disabled=on;inp.value=on?cv:inp.getAttribute('data-man')}})})}
+function applyStage(id,st){var s=STAGES[st];if(!s)return;['day','night'].forEach(function(g){['t','h','v'].forEach(function(k){[0,1].forEach(function(j){var inp=document.querySelector('[data-k="'+id+'|'+g+'|'+k+'|'+j+'"]');if(inp){inp.setAttribute('data-man',s[g][k][j]);if(!inp.disabled)inp.value=s[g][k][j]}})})})}
+function openTargets(){var p=$('targets');p.innerHTML='<div class="t-card"><div class="t-top"><strong>Sweet Spot Bullseye Width</strong><select id="sweetSel"><option value="0.2">20% (Sniper)</option><option value="0.3">30% (Default)</option><option value="0.4">40% (Relaxed)</option><option value="0.5">50% (Wide)</option></select></div></div>';$('sweetSel').value=String(sweetPct);
+devices.forEach(function(d,i){var c=cfg(d.id,i>0),card=document.createElement('div');card.className='t-card';var top=document.createElement('div');top.className='t-top';var h=document.createElement('h1');h.style.setProperty('--a','#E879F9');h.textContent=d.name;top.appendChild(h);var lbl=document.createElement('label');lbl.style.fontSize='13px';var chk=document.createElement('input');chk.type='checkbox';chk.checked=c.sync!==false;chk.dataset.sync=d.id;chk.onchange=refreshLocks;lbl.appendChild(chk);lbl.append(' Sync from controller');top.appendChild(lbl);card.appendChild(top);
+var pre=document.createElement('div');pre.className='t-presets';Object.keys(STAGES).forEach(function(st){var b=document.createElement('button');b.textContent=st;b.onclick=function(){applyStage(d.id,st)};pre.appendChild(b)});card.appendChild(pre);
+var grid=document.createElement('div');grid.className='t-grid';['day','night','water'].forEach(function(g){if(g=='water'&&d.ph==null&&d.ec==null&&d.wt==null)return;var cell=document.createElement('div');cell.className='t-cell';var t=document.createElement('label');t.textContent=g.toUpperCase();cell.appendChild(t);Object.keys(c[g]).forEach(function(k){var sub=document.createElement('small');sub.textContent=NAMES[k];cell.appendChild(sub);var pair=document.createElement('div');pair.className='t-pair';[0,1].forEach(function(j){var inp=document.createElement('input');inp.type='number';inp.step='0.1';inp.dataset.k=d.id+'|'+g+'|'+k+'|'+j;inp.setAttribute('data-man',c[g][k][j]);var at=g!=='water'&&d.autoTargets&&d.autoTargets[k];var cv=at?(j===0?at.lo:at.hi):null;if(cv!=null)inp.setAttribute('data-ctrl',cv);inp.value=c[g][k][j];pair.appendChild(inp)});cell.appendChild(pair)});grid.appendChild(cell)});card.appendChild(grid);p.appendChild(card)});
+var bar=document.createElement('div');bar.className='t-bar';[['Save',saveTargets],['Cancel',closeTargets],['Reset Scores',function(){combos={};save('combos',combos);closeTargets();draw()}],['Sign out',function(){closeTargets();App.logout()}]].forEach(function(b){var btn=document.createElement('button');btn.textContent=b[0];btn.onclick=b[1];bar.appendChild(btn)});p.appendChild(bar);refreshLocks();p.style.display='block'}
 function closeTargets(){$('targets').style.display='none'}
-function saveTargets(){var sel=$('sweetSel');if(sel){sweetPct=parseFloat(sel.value)||0.3;save('sweetPct',sweetPct)}Array.prototype.forEach.call(document.querySelectorAll('[data-sync]'),function(e){cfg(e.getAttribute('data-sync')).sync=e.checked});Array.prototype.forEach.call(document.querySelectorAll('[data-k]'),function(e){var q=e.getAttribute('data-k').split('|'),v=parseFloat(e.value);if(!isNaN(v)){var obj=cfg(q[0])[q[1]][q[2]];obj[Number(q[3])]=v}});save('targets',targets);closeTargets();draw()}
-</script></body></html>
-
+function saveTargets(){var sel=$('sweetSel');if(sel){sweetPct=parseFloat(sel.value)||0.3;save('sweetPct',sweetPct)}Array.prototype.forEach.call(document.querySelectorAll('[data-sync]'),function(e){cfg(e.getAttribute('data-sync')).sync=e.checked});Array.prototype.forEach.call(document.querySelectorAll('[data-k]'),function(e){var q=e.getAttribute('data-k').split('|'),v=parseFloat(e.getAttribute('data-man'));if(!e.disabled)v=parseFloat(e.value);if(!isNaN(v)){var obj=cfg(q[0])[q[1]][q[2]];obj[Number(q[3])]=v}});save('targets',targets);closeTargets();draw()}
