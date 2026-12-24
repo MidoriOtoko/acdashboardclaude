@@ -62,7 +62,13 @@ button,input,select{font:inherit;color:#F8FAFC;background:#12062A;border:1px sol
 .t-pair input{width:100%;min-width:0;padding:6px;text-align:center;font-size:14px}
 .t-pair input:disabled{opacity:.38;border-color:var(--cyan);color:var(--cyan);cursor:not-allowed}
 .t-bar{position:sticky;bottom:0;background:#06010FEE;padding:12px;display:flex;flex-wrap:wrap;justify-content:center;gap:10px;border-top:1px solid #334155}
-t-top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px
+.t-top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}
+.vpd{font-size:clamp(68px,21vh,190px)!important;line-height:.86!important}
+.num{font-size:clamp(28px,5.8vh,52px)!important;line-height:.96!important}
+.box{position:relative!important;clip-path:polygon(0 0,64% 0,64% 26%,100% 26%,100% 100%,0 100%);filter:drop-shadow(0 0 6px #E879F9)}
+#water-wrap{position:relative!important}
+#water-head{position:absolute!important;top:-2px;right:6px;z-index:3}
+
 </style></head><body><div class="floor"></div>
 <div id="app"><div id="rooms"></div><div id="water-wrap"></div>
 <footer><button onclick="openTargets()">Targets</button><span id="clock"></span><span id="link">Connecting…</span></footer></div>
