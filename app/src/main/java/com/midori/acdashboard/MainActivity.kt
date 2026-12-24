@@ -9,6 +9,7 @@ import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.webkit.*
 import org.json.JSONObject
+import java.io.File
 import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
@@ -44,6 +45,8 @@ class MainActivity : Activity() {
     private fun js(code: String) = runOnUiThread {
         if (!isFinishing && !isDestroyed) web.evaluateJavascript(code, null)
     }
+
+    private fun histFile(): File = File(filesDir, "history.json")
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(state: Bundle?) {
@@ -81,7 +84,16 @@ class MainActivity : Activity() {
         @JavascriptInterface fun logout() {
             handler.removeCallbacks(poll)
             store.clear()
+            runCatching { histFile().delete() }
             js("showLogin('')")
+        }
+
+        @JavascriptInterface fun loadHistory(): String =
+            runCatching { histFile().takeIf { it.exists() }?.readText() ?: "{}" }.getOrDefault("{}")
+
+        @JavascriptInterface fun saveHistory(json: String) {
+            if (worker.isShutdown) return
+            worker.execute { runCatching { histFile().writeText(json) } }
         }
     }
 
