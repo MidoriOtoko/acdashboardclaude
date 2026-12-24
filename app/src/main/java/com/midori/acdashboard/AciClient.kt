@@ -3,6 +3,7 @@ package com.midori.acdashboard
 import org.json.*
 import java.net.*
 import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.ConcurrentHashMap
@@ -183,11 +184,17 @@ class AciClient(private val store: SecureStore) {
         histCache[id]?.let { if (now - it.first < 3_600_000) return it.second }
         val out = JSONObject()
         val cutoff = now - 18_000_000L
-        val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
-        val paths = listOf("/api/dev/getDevAirQualityList", "/api/dev/getDevDataHistory")
-        for (path in paths) {
+        val utc = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
+        val startStr = utc.format(Date(cutoff))
+        val endStr = utc.format(Date(now))
+        val attempts = listOf(
+            "/api/dev/getDevDataList" to mapOf("devId" to id, "startTime" to startStr, "endTime" to endStr, "level" to "1"),
+            "/api/dev/getdevDataList" to mapOf("devId" to id, "startTime" to startStr, "endTime" to endStr, "level" to "1"),
+            "/api/dev/getDevAirQualityList" to mapOf("devId" to id, "level" to "1", "page" to "1", "size" to "120")
+        )
+        for ((path, form) in attempts) {
             try {
-                val r = post(path, mapOf("devId" to id, "level" to "1", "page" to "1", "size" to "100"), token)
+                val r = post(path, form, token)
                 if (r.optInt("code") != 200) continue
                 val d = r.opt("data")
                 val arr = when (d) {
@@ -204,7 +211,7 @@ class AciClient(private val store: SecureStore) {
                     val row = arr.getJSONObject(i)
                     val ts = row.optLong("timestamp", 0L).let { if (it > 0) (if (it < 1e12) it * 1000 else it) else 0L }
                         .takeIf { it > 0 }
-                        ?: runCatching { fmt.parse(row.optString("addTime", row.optString("createTime", "")))?.time }.getOrNull()
+                        ?: runCatching { utc.parse(row.optString("addTime", row.optString("createTime", row.optString("time", ""))))?.time }.getOrNull()
                         ?: continue
                     if (ts < cutoff) continue
 
