@@ -17,7 +17,7 @@ html,body{height:100%;overflow:hidden;background:#06010F;color:#F8FAFC;font-fami
 .room.night{background:radial-gradient(circle at 80% 0,#6366F155,transparent 70%)}
 .head,.row,footer{display:flex;gap:8px;justify-content:space-between;align-items:center}
 h1{font-size:18px;color:var(--a);text-shadow:0 0 12px var(--a)}
-small{font-size:12px;color:var(--dim)}
+small{font-size:11px;color:var(--dim)}
 .status{flex-shrink:0;border:2px solid currentColor;border-radius:10px;padding:4px 0;font-weight:800;font-size:13px;line-height:1.2;overflow:hidden;white-space:nowrap}
 .ticker{display:inline-block;padding-left:100%;will-change:transform;animation:scroll 16s linear infinite}
 .vpd-wrap{display:flex;flex-direction:column;align-items:center;gap:2px}
@@ -27,7 +27,7 @@ small{font-size:12px;color:var(--dim)}
 .vpd-spark svg{height:clamp(16px,3.2vh,32px)}
 .box{flex:1;min-width:0;background:#12062A;border:1.5px solid var(--pink);border-radius:12px;padding:5px 10px;box-shadow:0 0 12px #E879F988}
 .num{font-size:clamp(18px,3.3vh,24px);font-weight:800}
-svg{display:block;width:100%;height:clamp(16px,3.5vh,38px)}
+svg{display:block;width:100%;height:clamp(16px,3.5vh,38px);overflow:visible}
 .port{flex:1;text-align:center;border:1px solid #475569;border-radius:10px;padding:4px;font-size:12px;color:var(--dim)}
 .port.on{color:#F8FAFC;border-color:var(--a);box-shadow:0 0 8px var(--a)}
 .fan{display:inline-block;animation:spin linear infinite}
@@ -70,6 +70,8 @@ button,input,select{font:inherit;color:#F8FAFC;background:#12062A;border:1px sol
 var $=function(i){return document.getElementById(i)};
 function load(k,d){try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}}
 function save(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+function loadHist(){try{if(window.App&&App.loadHistory){var s=App.loadHistory();if(s&&s!=='{}')return JSON.parse(s)}}catch(e){}return load('history',{})}
+function saveHist(h){var s=JSON.stringify(h);try{if(window.App&&App.saveHistory)App.saveHistory(s)}catch(e){}save('history',h)}
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return '&#'+c.charCodeAt(0)+';'})}
 var DEF={day:{t:[20,28],h:[40,65],v:[1,1.5]},night:{t:[16,22],h:[45,65],v:[.8,1.2]},water:{ph:[5.5,6.5],ec:[.8,2.4],wt:[18,24]}};
 var VEG={day:{t:[22,30],h:[55,78],v:[.8,1.2]},night:{t:[18,24],h:[55,75],v:[.6,1]},water:DEF.water};
@@ -79,7 +81,7 @@ var STAGES={
   'Early Flower':{day:{t:[22,27],h:[48,62],v:[1.0,1.35]},night:{t:[18,22],h:[48,60],v:[.85,1.15]}},
   'Late Flower':{day:{t:[20,26],h:[40,52],v:[1.2,1.55]},night:{t:[16,21],h:[42,54],v:[1.0,1.3]}}
 };
-var targets=load('targets',{}),hist=load('history',{}),combos=load('combos',{}),sweetPct=load('sweetPct',0.30),since={},last=0,err='',devices=[];
+var targets=load('targets',{}),hist=loadHist(),combos=load('combos',{}),sweetPct=load('sweetPct',0.30),since={},last=0,err='',devices=[];
 var NAMES={t:'Temp',h:'Humidity',v:'VPD',ph:'pH',ec:'EC',wt:'Water temp'},UNIT={t:'°C',h:'%',v:' kPa',ph:'',ec:'',wt:'°C'},EDGE={t:1,h:3,v:.1,ph:.15,ec:.15,wt:1},DP={t:1,h:0,v:2,ph:1,ec:2,wt:1};
 function cfg(id,veg){if(!targets[id]){targets[id]=JSON.parse(JSON.stringify(veg?VEG:DEF));targets[id].sync=true}return targets[id]}
 function activeRange(d,i,period){var c=cfg(d.id,i>0),base=JSON.parse(JSON.stringify(c[period]));if(c.sync!==false&&d.autoTargets&&period!=='water'){['t','h','v'].forEach(function(k){var a=d.autoTargets[k];if(!a)return;var lo=a.lo!=null?a.lo:base[k][0],hi=a.hi!=null?a.hi:base[k][1];if(hi>lo)base[k]=[lo,hi]})}return base}
@@ -89,14 +91,18 @@ function isBullseye(x,r){if(x==null)return true;var b=sweetBand(r);return x>=b[0
 function colour(x,l){return x==null?'var(--dim)':['var(--ok)','var(--warn)','var(--bad)'][l]}
 function fmt(k,x){return x==null?'--':x.toFixed(DP[k])+UNIT[k]}
 function fmtPts(n){return n>=1e6?(n/1e6).toFixed(1)+'M':n>=1e4?(n/1e3).toFixed(1)+'K':String(n)}
-function record(id,k,x){var a=hist[id+k]||(hist[id+k]=[]),n=Date.now();while(a.length&&n-a[0][0]>216e5)a.shift();if(x!=null&&(!a.length||n-a[a.length-1][0]>=6e4))a.push([n,x])}
-function trendArrow(id,k,x){var a=hist[id+k]||[];if(x==null||a.length<2)return '';var cut=Date.now()-3e5,ref=a[0][1];for(var i=a.length-1;i>=0;i--){if(a[i][0]<=cut){ref=a[i][1];break}}var diff=x-ref,thr=k==='v'?0.03:0.3;return diff>thr?' ↗ RISING':diff<-thr?' ↘ FALLING':' → STEADY'}
-function spark(id,k,r,c,hideLabel){var a=hist[id+k]||[];if(a.length<2)return hideLabel?'':'<svg></svg><small>Collecting trend</small>';
-var ys=a.map(function(p){return p[1]}).concat(r),lo=Math.min.apply(0,ys),hi=Math.max.apply(0,ys),end=Date.now(),sb=sweetBand(r);
-var y=function(v){return 38-(v-lo)/(hi-lo||1)*36};
-var pts=a.map(function(p){return (200-(end-p[0])/216e5*200).toFixed(1)+','+y(p[1]).toFixed(1)}).join(' ');
-var svg='<svg viewBox="0 0 200 40" preserveAspectRatio="none"><rect width="200" y="'+y(r[1])+'" height="'+Math.max(1,y(r[0])-y(r[1]))+'" fill="#1E3A34"/><rect width="200" y="'+y(sb[1])+'" height="'+Math.max(1,y(sb[0])-y(sb[1]))+'" fill="#FACC1533"/><polyline fill="none" stroke="'+c+'" stroke-width="2" style="stroke:'+c+';filter:drop-shadow(0 0 3px '+c+')" points="'+pts+'"/></svg>';
-return hideLabel?svg:svg+'<small>Target '+r[0]+'–'+r[1]+' (Sweet '+sb[0].toFixed(DP[k])+'–'+sb[1].toFixed(DP[k])+')</small>'}
+function mergeCloudHist(d){if(!d.hist)return;var n=Date.now(),cut=n-18e6;Object.keys(d.hist).forEach(function(k){var inc=d.hist[k];if(!inc||!inc.length)return;var key=d.id+k,cur=hist[key]||[],all=cur.concat(inc).filter(function(p){return p[0]>=cut&&p[0]<=n+6e4}).sort(function(a,b){return a[0]-b[0]});var out=[];all.forEach(function(p){if(!out.length||p[0]-out[out.length-1][0]>=55e3)out.push(p)});hist[key]=out})}
+function record(id,k,x){var a=hist[id+k]||(hist[id+k]=[]),n=Date.now();while(a.length&&n-a[0][0]>18e6)a.shift();if(x!=null&&(!a.length||n-a[a.length-1][0]>=55e3))a.push([n,x])}
+function trendArrow(id,k,x){var a=hist[id+k]||[];if(x==null||a.length<2)return '';var cut=Date.now()-3e5,ref=a[0][1];for(var i=a.length-1;i>=0;i--){if(a[i][0]<=cut){ref=a[i][1];break}}var diff=x-ref,thr=k==='v'?0.03:0.3;return diff>thr?' ↗':diff<-thr?' ↘':' →'}
+function spark(id,k,r,c,hideLabel){var a=hist[id+k]||[];if(a.length<2)return hideLabel?'':'<svg></svg><small>Collecting 5h trend</small>';
+var ys=a.map(function(p){return p[1]}).concat(r),lo=Math.min.apply(0,ys),hi=Math.max.apply(0,ys),end=Date.now(),sb=sweetBand(r),span=18e6;
+var xOf=function(t){return Math.max(0,Math.min(200,200-(end-t)/span*200))};
+var yOf=function(v){return 37-(v-lo)/(hi-lo||1)*34};
+var segs=[[]],lastPt=null;a.forEach(function(p,idx){if(idx>0&&p[0]-a[idx-1][0]>42e4)segs.push([]);var pt=[xOf(p[0]).toFixed(1),yOf(p[1]).toFixed(1)];segs[segs.length-1].push(pt);lastPt=pt});
+var lines=segs.map(function(s,idx){var pts=s.map(function(p){return p[0]+','+p[1]}).join(' ');var area=s.length>1?'<polygon fill="'+c+'" fill-opacity="0.14" points="'+s[0][0]+',39 '+pts+' '+s[s.length-1][0]+',39"/>':'';var dash=idx>0?'<line x1="'+segs[idx-1][segs[idx-1].length-1][0]+'" y1="'+segs[idx-1][segs[idx-1].length-1][1]+'" x2="'+s[0][0]+'" y2="'+s[0][1]+'" stroke="'+c+'" stroke-opacity="0.4" stroke-width="1.5" stroke-dasharray="3,3"/>':'';return dash+area+'<polyline fill="none" stroke="'+c+'" stroke-width="2" style="stroke:'+c+';filter:drop-shadow(0 0 3px '+c+')" points="'+pts+'"/>'}).join('');
+var dot=lastPt?'<circle cx="'+lastPt[0]+'" cy="'+lastPt[1]+'" r="3" fill="#F8FAFC" stroke="'+c+'" stroke-width="2"/>':'';
+var svg='<svg viewBox="0 0 200 40" preserveAspectRatio="none"><rect width="200" y="'+yOf(r[1])+'" height="'+Math.max(1,yOf(r[0])-yOf(r[1]))+'" fill="#1E3A34"/><rect width="200" y="'+yOf(sb[1])+'" height="'+Math.max(1,yOf(sb[0])-yOf(sb[1]))+'" fill="#FACC1533"/>'+lines+dot+'</svg>';
+return hideLabel?svg:svg+'<small>'+r[0]+'–'+r[1]+' · ★'+sb[0].toFixed(DP[k])+'–'+sb[1].toFixed(DP[k])+'</small>'}
 function box(id,k,x,r){var c=colour(x,level(k,x,r));return '<div class="box"><small>'+NAMES[k]+'</small><div class="num" style="color:'+c+'">'+fmt(k,x)+'</div>'+spark(id,k,r,c,false)+'</div>'}
 function isDay(d){if(d.lightOn<0)return true;var n=new Date(),m=n.getHours()*60+n.getMinutes(),a=d.lightOn,b=d.lightOff;return a<b?m>=a&&m<b:m>=a||m<b}
 function until(d){if(d.lightOn<0)return '';var n=new Date(),day=isDay(d),x=((day?d.lightOff:d.lightOn)-n.getHours()*60-n.getMinutes()+1440)%1440;return (day?'☀ Lights off in ':'☾ Lights on in ')+Math.floor(x/60)+':'+('0'+x%60).slice(-2)}
@@ -113,14 +119,14 @@ function evalGroup(d,r,keys){var worst=0,basePts=0,active=0,allBull=true;keys.fo
 function comboBadge(key,ev){var c=combos[key]||(combos[key]={hits:0,score:0,best:0,grace:0}),anim='',rank='DIALED IN!';if(ev.worst===0){c.grace=0;c.hits++;var mult=c.hits>=8640?5:c.hits>=2160?4:c.hits>=360?3:c.hits>=60?2:1;c.score+=(ev.basePts*mult);if(c.score>c.best)c.best=c.score;anim=(ev.perf?'perfect':'pop');rank=ev.perf?'PERFECT!!':mult===5?'MASTER!!':mult===4?'MONSTER!':mult===3?'ULTRA!':mult===2?'SUPERB!':'+'+(ev.basePts*mult)}else if(ev.worst===1){c.grace=0;anim='hold';rank='EDGE HOLD!'}else{c.grace=(c.grace||0)+1;if(c.grace<=3&&c.hits>0){anim='hold';rank='DANGER! ('+(4-c.grace)+')'}else{if(c.hits>0)anim='break';c.hits=0;c.score=0;rank='COMBO BREAK!'}}var mult=c.hits>=8640?5:c.hits>=2160?4:c.hits>=360?3:c.hits>=60?2:1;return '<div class="combo" data-anim="'+anim+'" title="'+c.hits+' hits · Best: '+fmtPts(c.best)+'"><span class="pts">'+fmtPts(c.score)+' PTS</span><span class="mult">x'+mult+'</span><span class="rank">'+rank+'</span></div>'}
 function pulseCombos(){setTimeout(function(){Array.prototype.forEach.call(document.querySelectorAll('.combo[data-anim]'),function(el){var a=el.getAttribute('data-anim');if(a)el.classList.add(a)})},60)}
 function room(d,i){var day=isDay(d),period=day?'day':'night',r=activeRange(d,i,period),c=cfg(d.id,i>0),a=['#C084FC','#38BDF8','#F472B6'][i%3];
-['t','h','v'].forEach(function(k){record(d.id,k,d[k])});
+mergeCloudHist(d);['t','h','v'].forEach(function(k){record(d.id,k,d[k])});
 var synced=c.sync!==false&&d.autoTargets&&(d.autoTargets.t||d.autoTargets.h||d.autoTargets.v),ev=evalGroup(d,r,['t','h','v']),s=status(d,r,ev.perf,synced),vc=colour(d.v,level('v',d.v,r.v)),vsb=sweetBand(r.v),delay=-(Date.now()%16000);
-return '<section class="room '+(day?'day':'night')+'" style="--a:'+a+'"><div class="head"><h1>'+esc(d.name)+'</h1>'+comboBadge('r_'+d.id,ev)+'<small>'+until(d)+'</small></div><div class="status" style="color:'+s[1]+'"><span class="ticker" style="animation-delay:'+delay+'ms">'+s[0]+'</span></div><div class="vpd-wrap"><div class="vpd'+(s[2]?' alert':'')+'" style="color:'+vc+'">'+fmt('v',d.v).replace(' kPa','')+'</div><div class="vpd-spark">'+spark(d.id,'v',r.v,vc,true)+'</div><small>VPD kPa · Target '+r.v[0]+'–'+r.v[1]+' (Sweet '+vsb[0].toFixed(2)+'–'+vsb[1].toFixed(2)+')'+trendArrow(d.id,'v',d.v)+'</small></div><div class="row">'+box(d.id,'t',d.t,r.t)+box(d.id,'h',d.h,r.h)+'</div><div class="row">'+d.ports.map(function(p){var f=/fan/i.test(p.name)&&p.on,spd=parseFloat(p.value)||5;return '<div class="port'+(p.on?' on':'')+'">'+(f?'<span class="fan" style="animation-duration:'+Math.max(.4,2.5-spd*.2)+'s">✣</span> ':'')+esc(p.name)+' '+esc(p.value)+'</div>'}).join('')+'</div></section>'}
+return '<section class="room '+(day?'day':'night')+'" style="--a:'+a+'"><div class="head"><h1>'+esc(d.name)+'</h1>'+comboBadge('r_'+d.id,ev)+'<small>'+until(d)+'</small></div><div class="status" style="color:'+s[1]+'"><span class="ticker" style="animation-delay:'+delay+'ms">'+s[0]+'</span></div><div class="vpd-wrap"><div class="vpd'+(s[2]?' alert':'')+'" style="color:'+vc+'">'+fmt('v',d.v).replace(' kPa','')+'</div><div class="vpd-spark">'+spark(d.id,'v',r.v,vc,true)+'</div><small>VPD · '+r.v[0]+'–'+r.v[1]+' · ★'+vsb[0].toFixed(2)+'–'+vsb[1].toFixed(2)+trendArrow(d.id,'v',d.v)+'</small></div><div class="row">'+box(d.id,'t',d.t,r.t)+box(d.id,'h',d.h,r.h)+'</div><div class="row">'+d.ports.map(function(p){var f=/fan/i.test(p.name)&&p.on,spd=parseFloat(p.value)||5;return '<div class="port'+(p.on?' on':'')+'">'+(f?'<span class="fan" style="animation-duration:'+Math.max(.4,2.5-spd*.2)+'s">✣</span> ':'')+esc(p.name)+' '+esc(p.value)+'</div>'}).join('')+'</div></section>'}
 function draw(){$('rooms').innerHTML=devices.map(room).join('');
 var wd=devices.filter(function(d){return d.ph!=null||d.ec!=null||d.wt!=null});
 if(wd.length){var wev={worst:0,basePts:0,perf:true},wAct=0;wd.forEach(function(d){var e=evalGroup(d,cfg(d.id).water,['ph','ec','wt']);if(e.basePts>0||e.worst>0)wAct++;wev.worst=Math.max(wev.worst,e.worst);wev.basePts+=e.basePts;if(!e.perf)wev.perf=false});wev.perf=wAct>0&&wev.worst===0&&wev.perf;
 $('water-wrap').innerHTML='<div id="water-head"><small style="color:var(--cyan);font-weight:800">RESERVOIR</small>'+comboBadge('water',wev)+'</div><div id="water" class="row">'+wd.map(function(d){var r=cfg(d.id).water;return ['ph','ec','wt'].map(function(k){record(d.id,k,d[k]);return box(d.id,k,d[k],r[k])}).join('')}).join('')+'</div>'}else{$('water-wrap').innerHTML=''}
-pulseCombos();save('combos',combos);save('history',hist)}
+pulseCombos();save('combos',combos);saveHist(hist)}
 function render(list){devices=list;last=Date.now();err='';hideLogin();draw()}
 function failed(m){err=m;$('link').title=m;$('link').style.color='var(--bad)';if(!last)$('link').textContent='● '+m}
 function tick(){var n=new Date();$('clock').textContent=('0'+n.getHours()).slice(-2)+':'+('0'+n.getMinutes()).slice(-2);if(!last)return;var age=Math.round((Date.now()-last)/1000),old=age>30;$('link').textContent=(err?'● Offline · ':'● ')+'Updated '+age+' s ago';$('link').style.color=(old||err)?'var(--bad)':'var(--ok)';$('rooms').style.opacity=$('water-wrap').style.opacity=old?.4:1}
@@ -137,4 +143,3 @@ var grid=document.createElement('div');grid.className='t-grid';['day','night','w
 var bar=document.createElement('div');bar.className='t-bar';[['Save',saveTargets],['Cancel',closeTargets],['Reset Scores',function(){combos={};save('combos',combos);closeTargets();draw()}],['Sign out',function(){closeTargets();App.logout()}]].forEach(function(b){var btn=document.createElement('button');btn.textContent=b[0];btn.onclick=b[1];bar.appendChild(btn)});p.appendChild(bar);refreshLocks();p.style.display='block'}
 function closeTargets(){$('targets').style.display='none'}
 function saveTargets(){var sel=$('sweetSel');if(sel){sweetPct=parseFloat(sel.value)||0.3;save('sweetPct',sweetPct)}Array.prototype.forEach.call(document.querySelectorAll('[data-sync]'),function(e){cfg(e.getAttribute('data-sync')).sync=e.checked});Array.prototype.forEach.call(document.querySelectorAll('[data-k]'),function(e){var q=e.getAttribute('data-k').split('|'),v=parseFloat(e.getAttribute('data-man'));if(!e.disabled)v=parseFloat(e.value);if(!isNaN(v)){var obj=cfg(q[0])[q[1]][q[2]];obj[Number(q[3])]=v}});save('targets',targets);closeTargets();draw()}
-</script></body></html>
