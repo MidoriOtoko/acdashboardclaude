@@ -2,11 +2,15 @@ package com.midori.acdashboard
 
 import org.json.*
 import java.net.*
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.exp
 
 class AciClient(private val store: SecureStore) {
     private val cache = ConcurrentHashMap<String, Pair<Long, JSONObject>>()
+    private val histCache = ConcurrentHashMap<String, Pair<Long, JSONObject>>()
 
     // HTTPS has not worked with this server, so traffic is unencrypted.
     private fun post(path: String, form: Map<String, String>, token: String? = null): JSONObject {
@@ -72,7 +76,6 @@ class AciClient(private val store: SecureStore) {
             if (lo != null) put("lo", lo)
             if (hi != null) put("hi", hi)
         } else null
-
     private fun parse(d: JSONObject, token: String): JSONObject {
         val devId = d.optString("devId")
         val info = d.optJSONObject("deviceInfo") ?: d
@@ -159,6 +162,7 @@ class AciClient(private val store: SecureStore) {
             .put("lightOn", light?.first ?: -1)
             .put("lightOff", light?.second ?: -1)
             .put("autoTargets", autoTargets)
+            .put("hist", cloudHistory(devId, d.optInt("devType") == 20, token))
             .put("ports", ports)
     }
 
@@ -172,5 +176,64 @@ class AciClient(private val store: SecureStore) {
         } catch (_: Exception) {
             null
         }
+    }
+
+    private fun cloudHistory(id: String, calcVpd: Boolean, token: String): JSONObject {
+        val now = System.currentTimeMillis()
+        histCache[id]?.let { if (now - it.first < 3_600_000) return it.second }
+        val out = JSONObject()
+        val cutoff = now - 18_000_000L
+        val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
+        val paths = listOf("/api/dev/getDevAirQualityList", "/api/dev/getDevDataHistory")
+        for (path in paths) {
+            try {
+                val r = post(path, mapOf("devId" to id, "level" to "1", "page" to "1", "size" to "100"), token)
+                if (r.optInt("code") != 200) continue
+                val d = r.opt("data")
+                val arr = when (d) {
+                    is JSONArray -> d
+                    is JSONObject -> d.optJSONArray("list") ?: d.optJSONArray("records") ?: d.optJSONArray("data")
+                    else -> null
+                } ?: continue
+                if (arr.length() == 0) continue
+
+                val tArr = JSONArray(); val hArr = JSONArray(); val vArr = JSONArray()
+                val phArr = JSONArray(); val ecArr = JSONArray(); val wtArr = JSONArray()
+
+                for (i in 0 until arr.length()) {
+                    val row = arr.getJSONObject(i)
+                    val ts = row.optLong("timestamp", 0L).let { if (it > 0) (if (it < 1e12) it * 1000 else it) else 0L }
+                        .takeIf { it > 0 }
+                        ?: runCatching { fmt.parse(row.optString("addTime", row.optString("createTime", "")))?.time }.getOrNull()
+                        ?: continue
+                    if (ts < cutoff) continue
+
+                    val rt = row.hundredths("temperature")?.takeIf { it > 0 }
+                    val rh = row.hundredths("humidity")?.takeIf { it > 0 }
+                    var rv = row.hundredths("vpdnums")?.takeIf { it > 0 }
+                    if (rv == null && calcVpd && rt != null && rh != null) {
+                        rv = 0.61078 * exp(17.27 * rt / (rt + 237.3)) * (1 - rh / 100)
+                    }
+                    val rph = row.hundredths("ph")?.takeIf { it > 0 }
+                    val rec = row.hundredths("ec")?.takeIf { it > 0 }?.let { if (it > 20) it / 10 else it }
+                    val rwt = row.hundredths("waterTemp")?.takeIf { it > 0 }
+
+                    if (rt != null) tArr.put(JSONArray().put(ts).put(rt))
+                    if (rh != null) hArr.put(JSONArray().put(ts).put(rh))
+                    if (rv != null) vArr.put(JSONArray().put(ts).put(rv))
+                    if (rph != null) phArr.put(JSONArray().put(ts).put(rph))
+                    if (rec != null) ecArr.put(JSONArray().put(ts).put(rec))
+                    if (rwt != null) wtArr.put(JSONArray().put(ts).put(rwt))
+                }
+                if (tArr.length() > 0) out.put("t", tArr)
+                if (hArr.length() > 0) out.put("h", hArr)
+                if (vArr.length() > 0) out.put("v", vArr)
+                if (phArr.length() > 0) out.put("ph", phArr)
+                if (ecArr.length() > 0) out.put("ec", ecArr)
+                if (wtArr.length() > 0) out.put("wt", wtArr)
+                if (out.length() > 0) break
+            } catch (_: Exception) { }
+        }
+        return out.also { histCache[id] = now to it }
     }
 }
