@@ -3,6 +3,7 @@ package com.midori.acdashboard
 import org.json.*
 import java.net.*
 import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.ConcurrentHashMap
@@ -206,7 +207,7 @@ class AciClient(private val store: SecureStore) {
                     var ts = row.optLong("timestamp", 0L).let { if (it > 0) (if (it < 1e12) it * 1000 else it) else 0L }
                     if (ts == 0L) {
                         ts = runCatching { utc.parse(row.optString("addTime", row.optString("createTime", "")))?.time }.getOrNull() ?: 0L
-                        if (ts > now + 3_600_000L) ts -= 28_800_000L // adjust UTC+8 server time
+                        if (ts > now + 3_600_000L) ts -= 28_800_000L
                     }
                     if (ts <= 0L) ts = now - (arr.length() - i) * 300_000L
 
@@ -232,7 +233,7 @@ class AciClient(private val store: SecureStore) {
                 if (vArr.length() > 0) out.put("v", vArr)
                 if (phArr.length() > 0) out.put("ph", phArr)
                 if (ecArr.length() > 0) out.put("ec", ecArr)
-                if (rwt.length() > 0) out.put("wt", wtArr)
+                if (wtArr.length() > 0) out.put("wt", wtArr)
                 histCache[id] = System.currentTimeMillis() to out
             } catch (_: Exception) { }
         }
