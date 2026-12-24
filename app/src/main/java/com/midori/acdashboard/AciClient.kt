@@ -72,6 +72,18 @@ class AciClient(private val store: SecureStore) {
     private fun pair(lo: Double?, hi: Double?): JSONArray? =
         if (lo != null && hi != null && hi > lo) JSONArray().put(lo).put(hi) else null
 
+    private fun collectDebugKeys(obj: JSONObject, out: MutableList<String>) {
+        val it = obj.keys()
+        while (it.hasNext()) {
+            val k = it.next()
+            val kl = k.lowercase()
+            if (listOf("temp", "humi", "vpd", "ht", "lt", "hh", "lh", "high", "low", "target", "mode").any { it in kl }) {
+                val v = obj.opt(k)
+                if (v is Number || v is String) out.add("$k=$v")
+            }
+        }
+    }
+
     private fun parse(d: JSONObject, token: String): JSONObject {
         val devId = d.optString("devId")
         val info = d.optJSONObject("deviceInfo") ?: d
@@ -103,12 +115,15 @@ class AciClient(private val store: SecureStore) {
             v = 0.61078 * exp(17.27 * tt / (tt + 237.3)) * (1 - hh / 100)
         }
 
-        var tLo = info.firstVal("devLt", "targetTempLow", "tempLow")
-        var tHi = info.firstVal("devHt", "targetTempHigh", "tempHigh")
-        var hLo = info.firstVal("devLh", "targetHumiLow", "humiLow")
-        var hHi = info.firstVal("devHh", "targetHumiHigh", "humiHigh")
-        var vLo = info.firstVal("vpdLow", "targetVpdLow", "devLv")
-        var vHi = info.firstVal("vpdHigh", "targetVpdHigh", "devHv")
+        val debug = mutableListOf<String>()
+        collectDebugKeys(info, debug)
+
+        var tLo = info.firstVal("devLt", "targetTempLow", "tempLow", "lowTemp")
+        var tHi = info.firstVal("devHt", "targetTempHigh", "tempHigh", "highTemp")
+        var hLo = info.firstVal("devLh", "targetHumiLow", "humiLow", "lowHumi")
+        var hHi = info.firstVal("devHh", "targetHumiHigh", "humiHigh", "highHumi")
+        var vLo = info.firstVal("vpdLow", "targetVpdLow", "devLv", "lowVpd")
+        var vHi = info.firstVal("vpdHigh", "targetVpdHigh", "devHv", "highVpd")
 
         var light: Pair<Int, Int>? = null
         val ports = JSONArray()
@@ -121,19 +136,20 @@ class AciClient(private val store: SecureStore) {
             val speed = p.optInt("speak")
             val mode = p.optInt("curMode")
 
-            val cfg = if (mode in listOf(3, 5, 7)) portSettings(devId, number, token) else null
-            if (light == null && mode == 7 && cfg != null) {
-                val on = cfg.optInt("schedStartTime", cfg.optInt("onTime", -1))
-                val off = cfg.optInt("schedEndtTime", cfg.optInt("schedEndTime", cfg.optInt("offTime", -1)))
-                if (on in 0..1439 && off in 0..1439 && on != off) light = on to off
-            }
+            val cfg = portSettings(devId, number, token)
             if (cfg != null) {
-                if (tLo == null) tLo = cfg.firstVal("devLt", "targetTempLow", "tempLow")
-                if (tHi == null) tHi = cfg.firstVal("devHt", "targetTempHigh", "tempHigh")
-                if (hLo == null) hLo = cfg.firstVal("devLh", "targetHumiLow", "humiLow")
-                if (hHi == null) hHi = cfg.firstVal("devHh", "targetHumiHigh", "humiHigh")
-                if (vLo == null) vLo = cfg.firstVal("vpdLow", "targetVpdLow", "devLv")
-                if (vHi == null) vHi = cfg.firstVal("vpdHigh", "targetVpdHigh", "devHv")
+                collectDebugKeys(cfg, debug)
+                if (light == null && mode == 7) {
+                    val on = cfg.optInt("schedStartTime", cfg.optInt("onTime", -1))
+                    val off = cfg.optInt("schedEndtTime", cfg.optInt("schedEndTime", cfg.optInt("offTime", -1)))
+                    if (on in 0..1439 && off in 0..1439 && on != off) light = on to off
+                }
+                if (tLo == null) tLo = cfg.firstVal("devLt", "targetTempLow", "tempLow", "lowTemp")
+                if (tHi == null) tHi = cfg.firstVal("devHt", "targetTempHigh", "tempHigh", "highTemp")
+                if (hLo == null) hLo = cfg.firstVal("devLh", "targetHumiLow", "humiLow", "lowHumi")
+                if (hHi == null) hHi = cfg.firstVal("devHh", "targetHumiHigh", "humiHigh", "highHumi")
+                if (vLo == null) vLo = cfg.firstVal("vpdLow", "targetVpdLow", "devLv", "lowVpd")
+                if (vHi == null) vHi = cfg.firstVal("vpdHigh", "targetVpdHigh", "devHv", "highVpd")
             }
 
             val onOff = p.optInt("loadType", 1) in 4..6 || name.lowercase().let { "dehum" in it || "on/off" in it }
@@ -158,6 +174,7 @@ class AciClient(private val store: SecureStore) {
             .put("lightOn", light?.first ?: -1)
             .put("lightOff", light?.second ?: -1)
             .put("autoTargets", autoTargets)
+            .put("debugKeys", debug.distinct().take(25).joinToString(", "))
             .put("ports", ports)
     }
 
