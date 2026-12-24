@@ -3,15 +3,16 @@ package com.midori.acdashboard
 import org.json.*
 import java.net.*
 import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 import kotlin.math.exp
 
 class AciClient(private val store: SecureStore) {
     private val cache = ConcurrentHashMap<String, Pair<Long, JSONObject>>()
     private val histCache = ConcurrentHashMap<String, Pair<Long, JSONObject>>()
+    private val bg = Executors.newSingleThreadExecutor()
 
     // HTTPS has not worked with this server, so traffic is unencrypted.
     private fun post(path: String, form: Map<String, String>, token: String? = null): JSONObject {
@@ -19,8 +20,8 @@ class AciClient(private val store: SecureStore) {
         try {
             c.requestMethod = "POST"
             c.doOutput = true
-            c.connectTimeout = 10000
-            c.readTimeout = 10000
+            c.connectTimeout = 8000
+            c.readTimeout = 8000
             c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
             c.setRequestProperty("User-Agent", "ACInfinity/1.9.7 (Android)")
             if (token != null) {
@@ -104,7 +105,8 @@ class AciClient(private val store: SecureStore) {
         }
         val tt = t
         val hh = h
-        if (d.optInt("devType") == 20 && !sensorVpd && tt != null && hh != null) {
+        val isCtrl = d.optInt("devType") == 20
+        if (isCtrl && !sensorVpd && tt != null && hh != null) {
             v = 0.61078 * exp(17.27 * tt / (tt + 237.3)) * (1 - hh / 100)
         }
 
@@ -163,7 +165,7 @@ class AciClient(private val store: SecureStore) {
             .put("lightOn", light?.first ?: -1)
             .put("lightOff", light?.second ?: -1)
             .put("autoTargets", autoTargets)
-            .put("hist", cloudHistory(devId, d.optInt("devType") == 20, token))
+            .put("hist", cloudHistory(devId, isCtrl, token))
             .put("ports", ports)
     }
 
@@ -182,38 +184,31 @@ class AciClient(private val store: SecureStore) {
     private fun cloudHistory(id: String, calcVpd: Boolean, token: String): JSONObject {
         val now = System.currentTimeMillis()
         histCache[id]?.let { if (now - it.first < 3_600_000) return it.second }
-        val out = JSONObject()
-        val cutoff = now - 18_000_000L
-        val utc = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
-        val startStr = utc.format(Date(cutoff))
-        val endStr = utc.format(Date(now))
-        val attempts = listOf(
-            "/api/dev/getDevDataList" to mapOf("devId" to id, "startTime" to startStr, "endTime" to endStr, "level" to "1"),
-            "/api/dev/getdevDataList" to mapOf("devId" to id, "startTime" to startStr, "endTime" to endStr, "level" to "1"),
-            "/api/dev/getDevAirQualityList" to mapOf("devId" to id, "level" to "1", "page" to "1", "size" to "120")
-        )
-        for ((path, form) in attempts) {
+        bg.execute {
             try {
-                val r = post(path, form, token)
-                if (r.optInt("code") != 200) continue
+                val r = post("/api/dev/getDevAirQualityList", mapOf("devId" to id, "level" to "1", "page" to "1", "size" to "120"), token)
+                if (r.optInt("code") != 200) return@execute
                 val d = r.opt("data")
                 val arr = when (d) {
                     is JSONArray -> d
                     is JSONObject -> d.optJSONArray("list") ?: d.optJSONArray("records") ?: d.optJSONArray("data")
                     else -> null
-                } ?: continue
-                if (arr.length() == 0) continue
+                } ?: return@execute
+                if (arr.length() == 0) return@execute
 
+                val utc = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
+                val out = JSONObject()
                 val tArr = JSONArray(); val hArr = JSONArray(); val vArr = JSONArray()
                 val phArr = JSONArray(); val ecArr = JSONArray(); val wtArr = JSONArray()
 
                 for (i in 0 until arr.length()) {
                     val row = arr.getJSONObject(i)
-                    val ts = row.optLong("timestamp", 0L).let { if (it > 0) (if (it < 1e12) it * 1000 else it) else 0L }
-                        .takeIf { it > 0 }
-                        ?: runCatching { utc.parse(row.optString("addTime", row.optString("createTime", row.optString("time", ""))))?.time }.getOrNull()
-                        ?: continue
-                    if (ts < cutoff) continue
+                    var ts = row.optLong("timestamp", 0L).let { if (it > 0) (if (it < 1e12) it * 1000 else it) else 0L }
+                    if (ts == 0L) {
+                        ts = runCatching { utc.parse(row.optString("addTime", row.optString("createTime", "")))?.time }.getOrNull() ?: 0L
+                        if (ts > now + 3_600_000L) ts -= 28_800_000L // adjust UTC+8 server time
+                    }
+                    if (ts <= 0L) ts = now - (arr.length() - i) * 300_000L
 
                     val rt = row.hundredths("temperature")?.takeIf { it > 0 }
                     val rh = row.hundredths("humidity")?.takeIf { it > 0 }
@@ -237,10 +232,10 @@ class AciClient(private val store: SecureStore) {
                 if (vArr.length() > 0) out.put("v", vArr)
                 if (phArr.length() > 0) out.put("ph", phArr)
                 if (ecArr.length() > 0) out.put("ec", ecArr)
-                if (wtArr.length() > 0) out.put("wt", wtArr)
-                if (out.length() > 0) break
+                if (rwt.length() > 0) out.put("wt", wtArr)
+                histCache[id] = System.currentTimeMillis() to out
             } catch (_: Exception) { }
         }
-        return out.also { histCache[id] = now to it }
+        return histCache[id]?.second ?: JSONObject()
     }
 }
