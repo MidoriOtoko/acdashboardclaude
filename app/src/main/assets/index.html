@@ -111,10 +111,10 @@ function box(id,k,x,r){var c=colour(x,level(k,x,r)),w=k==='ph'?44:k==='ec'?56:k=
 var ys=a.map(function(p){return p[1]}).concat(r),lo=Math.min.apply(0,ys),hi=Math.max.apply(0,ys),t0=a[0][0],t1=a[a.length-1][0],span=Math.max(1,t1-t0),sb=sweetBand(r);
 var xOf=function(t){return Math.max(0,Math.min(200,(t-t0)/span*200))};
 function spark(id,k,r,c,hideLabel){var a=hist[id+k]||[];if(a.length<2)return hideLabel?'':'<svg></svg><small>Collecting 5h trend</small>';
-function spark(id,k,r,c,hideLabel){var a=hist[id+k]||[];if(a.length<2)return hideLabel?'':'<svg></svg><small>Collecting 5h trend</small>';
+var ys=a.map(function(p){return p[1]}).concat(r),lo=Math.min.apply(0,ys),hi=Math.max.apply(0,ys),t0=a[0][0],t1=a[a.length-1][0],span=Math.max(1,t1-t0),sb=sweetBand(r);
 var xOf=function(t){return Math.max(0,Math.min(200,(t-t0)/span*200))};var yOf=function(v){return 37-(v-lo)/(hi-lo||1)*34};
 var segs=[[]],lastPt=null;a.forEach(function(p,idx){if(idx>0&&p[0]-a[idx-1][0]>42e4)segs.push([]);var pt=[xOf(p[0]).toFixed(1),yOf(p[1]).toFixed(1)];segs[segs.length-1].push(pt);lastPt=pt});
-var segs=[[]],lastPt=null;a.forEach(function(p,idx){if(idx>0&&p[0]-a[idx-1][0]>42e4)segs.push([]);var pt=[xOf(p[0]).toFixed(1),yOf(p[1]).toFixed(1)];segs[segs.length-1].push(pt);lastPt=pt});
+var xOf=function(t){return Math.max(0,Math.min(200,(t-t0)/span*200))};var yOf=function(v){return 37-(v-lo)/(hi-lo||1)*34};
 return hideLabel?svg:svg+'<small>'+r[0]+'–'+r[1]+' · ★'+sb[0].toFixed(DP[k])+'–'+sb[1].toFixed(DP[k])+'</small>'}
 var svg='<svg viewBox="0 0 200 40" preserveAspectRatio="none"><rect width="200" y="'+yOf(r[1])+'" height="'+Math.max(1,yOf(r[0])-yOf(r[1]))+'" fill="#1E3A34"/><rect width="200" y="'+yOf(sb[1])+'" height="'+Math.max(1,yOf(sb[0])-yOf(sb[1]))+'" fill="#FACC1533"/>'+lines+dot+'</svg>';
 
