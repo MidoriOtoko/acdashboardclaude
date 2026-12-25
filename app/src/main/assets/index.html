@@ -62,17 +62,6 @@ button,input,select{font:inherit;color:#F8FAFC;background:#12062A;border:1px sol
 .t-pair input{width:100%;min-width:0;padding:6px;text-align:center;font-size:14px}
 .t-pair input:disabled{opacity:.38;border-color:var(--cyan);color:var(--cyan);cursor:not-allowed}
 .t-bar{position:sticky;bottom:0;background:#06010FEE;padding:12px;display:flex;flex-wrap:wrap;justify-content:center;gap:10px;border-top:1px solid #334155}
-.vpd{font-size:clamp(72px,21vh,195px)!important;line-height:.86!important}
-.box{position:relative!important;z-index:1!important;border:none!important;border-radius:12px!important;box-shadow:none!important;background:transparent!important;padding:5px 9px!important;filter:drop-shadow(0 0 6px #E879F955)}
-.box::before,.box::after{display:none!important}
-.step-bg{position:absolute;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
-.box>small:first-child{position:absolute!important;bottom:4px!important;right:9px!important;top:auto!important;left:auto!important;font-size:9px!important;letter-spacing:.3px;opacity:.9;white-space:nowrap}
-.box>small:last-child{font-size:9px!important;opacity:.82}
-.num{display:inline-block!important;font-size:clamp(26px,5.3vh,50px)!important;line-height:.95!important}
-.port{font-size:11px!important;white-space:nowrap!important;padding:3px 2px!important}
-#water-wrap{position:relative!important;padding-top:8px!important}
-#water-head{position:absolute!important;top:-4px;right:6px;z-index:3;gap:6px}
-
 </style></head><body><div class="floor"></div>
 <div id="app"><div id="rooms"></div><div id="water-wrap"></div>
 <footer><button onclick="openTargets()">Targets</button><span id="clock"></span><span id="link">Connecting…</span></footer></div>
@@ -114,8 +103,7 @@ var segs=[[]],lastPt=null;a.forEach(function(p,idx){if(idx>0&&p[0]-a[idx-1][0]>4
 var lines=segs.map(function(s,idx){var pts=s.map(function(p){return p[0]+','+p[1]}).join(' ');var area=s.length>1?'<polygon fill="'+c+'" fill-opacity="0.14" points="'+s[0][0]+',39 '+pts+' '+s[s.length-1][0]+',39"/>':'';var dash=idx>0?'<line x1="'+segs[idx-1][segs[idx-1].length-1][0]+'" y1="'+segs[idx-1][segs[idx-1].length-1][1]+'" x2="'+s[0][0]+'" y2="'+s[0][1]+'" stroke="'+c+'" stroke-opacity="0.4" stroke-width="1.5" stroke-dasharray="3,3"/>':'';return dash+area+'<polyline fill="none" stroke="'+c+'" stroke-width="2" style="stroke:'+c+';filter:drop-shadow(0 0 3px '+c+')" points="'+pts+'"/>'}).join('');
 var dot=lastPt?'<circle cx="'+lastPt[0]+'" cy="'+lastPt[1]+'" r="3" fill="#F8FAFC" stroke="'+c+'" stroke-width="2"/>':'';
 var svg='<svg viewBox="0 0 200 40" preserveAspectRatio="none"><rect width="200" y="'+yOf(r[1])+'" height="'+Math.max(1,yOf(r[0])-yOf(r[1]))+'" fill="#1E3A34"/><rect width="200" y="'+yOf(sb[1])+'" height="'+Math.max(1,yOf(sb[0])-yOf(sb[1]))+'" fill="#FACC1533"/>'+lines+dot+'</svg>';
-function box(id,k,x,r){var c=colour(x,level(k,x,r)),w=k==='ph'?52:k==='ec'?68:k==='h'?72:k==='wt'?88:108;return '<div class="box"><svg class="step-bg" viewBox="0 0 200 100" preserveAspectRatio="none"><path d="M10,1 H'+(w-10)+' Q'+w+',1 '+w+',11 V28 Q'+w+',38 '+(w+10)+',38 H190 Q199,38 199,48 V90 Q199,99 190,99 H10 Q1,99 1,90 V10 Q1,1 10,1 Z" fill="#12062A" stroke="#E879F9" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg><small>'+NAMES[k]+'</small><div class="num" style="color:'+c+'">'+fmt(k,x)+'</div>'+spark(id,k,r,c,false)+'</div>'}
-
+return hideLabel?svg:svg+'<small>'+r[0]+'–'+r[1]+' · ★'+sb[0].toFixed(DP[k])+'–'+sb[1].toFixed(DP[k])+'</small>'}
 function box(id,k,x,r){var c=colour(x,level(k,x,r));return '<div class="box"><small>'+NAMES[k]+'</small><div class="num" style="color:'+c+'">'+fmt(k,x)+'</div>'+spark(id,k,r,c,false)+'</div>'}
 function isDay(d){if(d.lightOn<0)return true;var n=new Date(),m=n.getHours()*60+n.getMinutes(),a=d.lightOn,b=d.lightOff;return a<b?m>=a&&m<b:m>=a||m<b}
 function until(d,short){if(d.lightOn<0)return '';var n=new Date(),day=isDay(d),x=((day?d.lightOff:d.lightOn)-n.getHours()*60-n.getMinutes()+1440)%1440,t=Math.floor(x/60)+':'+('0'+x%60).slice(-2);return short?(day?'☀ ':'☾ ')+t:(day?'☀ Lights off in ':'☾ Lights on in ')+t}
