@@ -122,6 +122,8 @@ function until(d,short){if(d.lightOn<0)return '';var n=new Date(),day=isDay(d),x
 function status(d,r,perf,synced){var worst=0,alerts=[],missing=false;['t','h','v'].forEach(function(k){var x=d[k],l=level(k,x,r[k]),key=d.id+k;if(x==null){missing=true;delete since[key];return}
 if(l<2)delete since[key];else if(!since[key])since[key]=Date.now();
 if(l>0){if(l>worst)worst=l;var dir=x<(r[k][0]+r[k][1])/2;alerts.push((dir?'▼ ':'▲ ')+NAMES[k]+(l==2?(dir?' LOW FOR ':' HIGH FOR ')+Math.floor((Date.now()-since[key])/6e4)+' MIN':(dir?' GETTING LOW':' GETTING HIGH')))}});
+if(alerts.length)return [alerts.join(' · '),colour(0,worst),worst];var msgs=[];if(missing)msgs.push('● PARTIAL SENSOR DATA');
+
 var day=isDay(d),u=until(d,false);msgs.push((synced?'🎛 CTRL SYNC':'✎ MANUAL')+' · '+(day?'☀ DAY':'☾ NIGHT')+(u?' · '+u.toUpperCase():''));
 var c=combos['r_'+d.id]||{hits:0,score:0,best:0},onPorts=d.ports.filter(function(p){return p.on}).length;
 if(worst===0&&!perf){var off=['v','t','h'].map(function(k){if(d[k]==null||isBullseye(d[k],r[k]))return null;var mid=(r[k][0]+r[k][1])/2,df=mid-d[k];return NAMES[k]+' '+(df>0?'+':'')+df.toFixed(DP[k])+UNIT[k]}).filter(Boolean);if(off.length)msgs.push('⚡ BULLSEYE HINT: '+off[0].toUpperCase())}
