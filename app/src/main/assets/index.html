@@ -62,6 +62,19 @@ button,input,select{font:inherit;color:#F8FAFC;background:#12062A;border:1px sol
 .t-pair input{width:100%;min-width:0;padding:6px;text-align:center;font-size:14px}
 .t-pair input:disabled{opacity:.38;border-color:var(--cyan);color:var(--cyan);cursor:not-allowed}
 .t-bar{position:sticky;bottom:0;background:#06010FEE;padding:12px;display:flex;flex-wrap:wrap;justify-content:center;gap:10px;border-top:1px solid #334155}
+.vpd{font-size:clamp(72px,21vh,195px)!important;line-height:.86!important}
+.box{position:relative!important;z-index:1!important;border:none!important;border-radius:12px!important;box-shadow:none!important;background:transparent!important;padding:5px 9px!important}
+.box::before{content:"";position:absolute;inset:38% 0 0 0;background:#12062A;border:1.5px solid #E879F9;border-radius:0 12px 12px 12px;box-shadow:0 0 12px #E879F988;z-index:-1}
+.box::after{content:"";position:absolute;top:0;left:0;width:var(--tab,50%);height:calc(38% + 3px);background:#12062A;border:1.5px solid #E879F9;border-bottom:none;border-radius:12px 12px 0 0;box-shadow:0 -2px 10px #E879F966;z-index:-1}
+.box>small:first-child{position:absolute!important;top:41%!important;left:calc(var(--tab,50%) + 7px)!important;font-size:9px!important;letter-spacing:.3px;opacity:.85;white-space:nowrap}
+.num{display:inline-block!important;font-size:clamp(28px,5.5vh,52px)!important;line-height:.95!important}
+.row .box:nth-child(1){--tab:46%}
+.row .box:nth-child(2){--tab:33%}
+#water .box:nth-child(1){--tab:24%}
+#water .box:nth-child(2){--tab:31%}
+#water .box:nth-child(3){--tab:38%}
+#water-wrap{position:relative!important;padding-top:8px!important}
+#water-head{position:absolute!important;top:-4px;right:6px;z-index:3;gap:6px}
 </style></head><body><div class="floor"></div>
 <div id="app"><div id="rooms"></div><div id="water-wrap"></div>
 <footer><button onclick="openTargets()">Targets</button><span id="clock"></span><span id="link">Connecting…</span></footer></div>
