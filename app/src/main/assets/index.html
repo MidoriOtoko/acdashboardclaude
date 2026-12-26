@@ -72,6 +72,19 @@ button,input,select{font:inherit;color:#F8FAFC;background:#12062A;border:1px sol
 .port{font-size:11px!important;white-space:nowrap!important;padding:3px 2px!important}
 #water-wrap{position:relative!important;padding-top:8px!important}
 #water-head{position:absolute!important;top:-4px;right:6px;z-index:3;gap:6px}
+h1{font-size:clamp(15px,2.4vh,28px)!important;color:var(--a);text-shadow:0 0 12px var(--a);white-space:nowrap}
+small{font-size:clamp(10px,1.5vh,15px)!important;color:var(--dim)}
+.light-cd{font-size:clamp(10px,1.5vh,15px)!important;color:#F8FAFC;background:#12062A99;border:1px solid #475569;border-radius:6px;padding:2px 8px;white-space:nowrap}
+.status{flex-shrink:0;border:2px solid currentColor;border-radius:10px;padding:clamp(3px,0.6vh,7px) 0!important;font-weight:800;font-size:clamp(12px,1.8vh,20px)!important;line-height:1.2;overflow:hidden;white-space:nowrap}
+.vpd{font-size:clamp(64px,22vh,240px)!important;line-height:.86!important}
+.box{position:relative!important;z-index:1!important;border:none!important;border-radius:12px!important;box-shadow:none!important;background:transparent!important;padding:6px 10px!important;filter:drop-shadow(0 0 6px #E879F955)}
+.step-bg{position:absolute;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
+.box>small:first-of-type{position:absolute!important;bottom:5px!important;right:10px!important;top:auto!important;left:auto!important;font-size:clamp(9px,1.4vh,13px)!important;letter-spacing:.3px;opacity:.9;white-space:nowrap}
+.box>small:last-of-type{font-size:clamp(9px,1.4vh,13px)!important;opacity:.82}
+.num{display:inline-block!important;font-size:clamp(22px,5.5vh,64px)!important;line-height:.95!important}
+.port{font-size:clamp(10px,1.6vh,16px)!important;white-space:nowrap!important;padding:clamp(3px,0.7vh,8px) 4px!important}
+#water-wrap{position:relative!important;padding-top:0!important;display:flex;flex-direction:column;gap:4px}
+#water-head{position:static!important;display:flex;justify-content:space-between;align-items:center;padding:0 4px}
 
 </style></head><body><div class="floor"></div>
 <div id="app"><div id="rooms"></div><div id="water-wrap"></div>
