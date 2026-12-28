@@ -256,5 +256,68 @@ function saveTargets(){var sel=$('sweetSel');if(sel){sweetPct=parseFloat(sel.val
   };
 })();
 </script>
+<style>
+  .box > small:last-of-type, .vpd-wrap > small { display: none !important; }
+  .box svg:not(.step-bg) { height: clamp(32px, 6.2vh, 72px) !important; margin-top: 2px; }
+  .vpd-spark svg { height: clamp(30px, 5.8vh, 66px) !important; }
+  .step-wrap { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+  .step-wrap button { width: 42px; height: 42px; font-size: 20px; font-weight: 800; padding: 0; border-color: #22D3EE; }
+  .step-wrap input { flex: 1; text-align: center; font-size: 16px; }
+  .step-wrap input:disabled { opacity: 0.4; border-color: #22D3EE; color: #22D3EE; }
+</style>
+<script>
+(() => {
+  const HALF = { t: 2.5, h: 7, v: 0.2, ph: 0.4, ec: 0.5, wt: 2 };
+  const STEP = { t: 0.5, h: 1, v: 0.05, ph: 0.1, ec: 0.1, wt: 0.5 };
+  const DEC  = { t: 1, h: 0, v: 2, ph: 1, ec: 2, wt: 1 };
+
+  const syncVisibleSteppers = () => {
+    document.querySelectorAll('.step-wrap').forEach(w => {
+      const pair = w.previousElementSibling;
+      const [lo, hi] = pair.querySelectorAll('input');
+      const k = lo.dataset.k.split('|')[2];
+      const inp = w.querySelector('input');
+      inp.value = ((+lo.value + +hi.value) / 2).toFixed(DEC[k]);
+      inp.disabled = lo.disabled;
+      w.querySelectorAll('button').forEach(b => b.disabled = lo.disabled);
+    });
+  };
+
+  const origOpen = window.openTargets;
+  window.openTargets = function() {
+    origOpen.apply(this, arguments);
+    document.querySelectorAll('.t-pair').forEach(pair => {
+      const [lo, hi] = pair.querySelectorAll('input');
+      const k = lo.dataset.k.split('|')[2];
+      const wrap = document.createElement('div');
+      wrap.className = 'step-wrap';
+      wrap.innerHTML = `<button type="button">−</button><input type="number" step="${STEP[k]}"><button type="button">+</button>`;
+      const [dec, inp, inc] = wrap.children;
+
+      const writePair = () => {
+        const c = parseFloat(inp.value);
+        if (isNaN(c)) return;
+        const nLo = +(c - HALF[k]).toFixed(2), nHi = +(c + HALF[k]).toFixed(2);
+        lo.value = nLo; hi.value = nHi;
+        lo.setAttribute('data-man', nLo); hi.setAttribute('data-man', nHi);
+      };
+
+      dec.onclick = () => { inp.value = (+inp.value - STEP[k]).toFixed(DEC[k]); writePair(); };
+      inc.onclick = () => { inp.value = (+inp.value + STEP[k]).toFixed(DEC[k]); writePair(); };
+      inp.oninput = writePair;
+
+      pair.style.display = 'none';
+      pair.after(wrap);
+    });
+    syncVisibleSteppers();
+  };
+
+  const origStage = window.applyStage;
+  window.applyStage = function() { origStage.apply(this, arguments); syncVisibleSteppers(); };
+
+  const origLocks = window.refreshLocks;
+  window.refreshLocks = function() { origLocks.apply(this, arguments); syncVisibleSteppers(); };
+})();
+</script>
 
 </body></html>
