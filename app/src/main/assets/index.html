@@ -201,10 +201,11 @@ function saveTargets(){var sel=$('sweetSel');if(sel){sweetPct=parseFloat(sel.val
   .dp-pill.warn { border-color: #F87171; color: #FCA5A5; box-shadow: 0 0 12px #F8717155; }
   .box > small:last-of-type, .vpd-wrap > small { display: none !important; }
   .box svg:not(.step-bg), .vpd-spark svg { height: clamp(26px, 5vh, 56px) !important; margin-top: 2px; }
-  .step-wrap { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
-  .step-wrap button { width: 42px; height: 42px; font-size: 20px; font-weight: 800; padding: 0; border-color: #22D3EE; }
-  .step-wrap input { flex: 1; text-align: center; font-size: 16px; }
-  .step-wrap input:disabled { opacity: 0.4; border-color: #22D3EE; color: #22D3EE; }
+  .step-wrap { display: flex; align-items: stretch; gap: 6px; margin-top: 4px; }
+  .step-wrap button { flex: 0 0 54px; height: 52px; font-size: 28px; font-weight: 800; padding: 0; border-color: #22D3EE; display: flex; align-items: center; justify-content: center; }
+  .step-wrap input { flex: 1; min-width: 0; height: 52px; text-align: center; font-size: 18px; padding: 0 4px; }
+  .step-wrap input:disabled, .step-wrap button:disabled { opacity: 0.35; border-color: #22D3EE; color: #22D3EE; cursor: not-allowed; }
+
 </style>
 
 <script>
