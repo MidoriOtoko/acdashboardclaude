@@ -219,6 +219,42 @@ function saveTargets(){var sel=$('sweetSel');if(sel){sweetPct=parseFloat(sel.val
     });
   };
 })();
+<style>
+  .box > small:last-of-type, .vpd-wrap > small { display: none !important; }
+  .box svg:not(.step-bg) { height: clamp(32px, 6.2vh, 72px) !important; margin-top: 2px; }
+  .vpd-spark svg { height: clamp(30px, 5.8vh, 66px) !important; }
+  .step-wrap { display: flex; align-items: center; gap: 6px; }
+  .step-wrap button { width: 42px; height: 42px; font-size: 20px; font-weight: 800; padding: 0; border-color: var(--cyan); }
+  .step-wrap input { flex: 1; text-align: center; font-size: 16px; }
+</style>
+<script>
+(() => {
+  const HALF = { t: 2.5, h: 7, v: 0.2, ph: 0.4, ec: 0.5, wt: 2 };
+  const STEP = { t: 0.5, h: 1, v: 0.05, ph: 0.1, ec: 0.1, wt: 0.5 };
+  const origOpen = window.openTargets, origSave = window.saveTargets;
+
+  window.openTargets = function() {
+    origOpen.apply(this, arguments);
+    document.querySelectorAll('.t-pair').forEach(pair => {
+      const [lo, hi] = pair.querySelectorAll('input');
+      const [, , k] = lo.dataset.k.split('|');
+      const mid = ((+lo.value + +hi.value) / 2).toFixed(k === 'h' ? 0 : k === 'v' || k === 'ec' ? 2 : 1);
+      const wrap = document.createElement('div');
+      wrap.className = 'step-wrap';
+      wrap.innerHTML = `<button type="button">−</button><input type="number" step="${STEP[k]}" value="${mid}"><button type="button">+</button>`;
+      const [dec, inp, inc] = wrap.children;
+      const syncPair = () => {
+        const c = parseFloat(inp.value);
+        if (!isNaN(c)) { lo.value = (c - HALF[k]).toFixed(2); hi.value = (c + HALF[k]).toFixed(2); }
+      };
+      dec.onclick = () => { inp.value = (+inp.value - STEP[k]).toFixed(2); syncPair(); };
+      inc.onclick = () => { inp.value = (+inp.value + STEP[k]).toFixed(2); syncPair(); };
+      inp.oninput = syncPair;
+      pair.style.display = 'none';
+      pair.after(wrap);
+    });
+  };
+})();
 </script>
 
 </body></html>
